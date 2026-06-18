@@ -1,0 +1,64 @@
+# ---- Sensitive / private (operator requirement: never push) ----
+CLAUDE.md
+RTK.md
+.claude/
+docs/
+# Internal planning / strategy docs (kept local, not on the public repo).
+plan.md
+vision.md
+initial_plan.md
+.tmp/
+*.private.*
+.env
+.env.*
+secrets.yaml
+*.key
+*.pem
+
+# ---- Data (downloaded by scripts; never commit raw/derived data) ----
+data/raw/
+data/interim/
+data/processed/
+data/external/
+*.parquet
+*.csv
+*.zip
+*.gz
+*.txt.gz
+*.dat
+
+# ---- Sample-derived figures (non-representative; not deliverables) ----
+reports/figures/
+
+# ---- Models / experiment artifacts ----
+models/
+*.pkl
+*.joblib
+*.pt
+*.pth
+*.onnx
+wandb/
+mlruns/
+optuna_study.db
+
+# ---- Python ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
