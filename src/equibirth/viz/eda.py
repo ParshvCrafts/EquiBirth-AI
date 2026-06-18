@@ -67,6 +67,57 @@ def plot_preterm_rate_by_group(
     return out_path
 
 
+def add_age_bracket(df: pl.DataFrame) -> pl.DataFrame:
+    """Add clinical maternal-age brackets (relationship with preterm is U-shaped, not linear)."""
+    if "mager" not in df.columns:
+        return df
+    return df.with_columns(
+        pl.when(pl.col("mager") < 20).then(pl.lit("<20"))
+        .when(pl.col("mager") < 25).then(pl.lit("20-24"))
+        .when(pl.col("mager") < 30).then(pl.lit("25-29"))
+        .when(pl.col("mager") < 35).then(pl.lit("30-34"))
+        .when(pl.col("mager") < 40).then(pl.lit("35-39"))
+        .otherwise(pl.lit("40+"))
+        .alias("age_bracket")
+    )
+
+
+def singleton_race_diagnostic(df_all: pl.DataFrame) -> pl.DataFrame:
+    """Preterm rate by race for all births vs singletons (D17 singleton-bias check).
+
+    Returns a frame with race, rate_all, rate_singleton, and the Black-White gap each way so we can
+    flag if restricting to singletons materially shifts the disparity the project measures.
+    """
+    def rates(d: pl.DataFrame, name: str) -> pl.DataFrame:
+        v = d.filter(pl.col("preterm").is_not_null() & pl.col("mother_race_ethnicity").is_not_null())
+        return v.group_by("mother_race_ethnicity").agg(pl.col("preterm").mean().alias(name))
+
+    all_r = rates(df_all, "rate_all")
+    singl = rates(df_all.filter(pl.col("dplural") == 1), "rate_singleton")
+    return all_r.join(singl, on="mother_race_ethnicity", how="outer_coalesce").sort("mother_race_ethnicity")
+
+
+def plot_distribution(df: pl.DataFrame, col: str, out_path: str | Path, *, title: str,
+                      sample_note: bool = False) -> Path:
+    """Histogram of a numeric column (e.g. obstetric gestation in weeks)."""
+    out_path = Path(out_path)
+    ensure_dir(out_path.parent)
+    vals = df[col].drop_nulls().to_list()
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.hist(vals, bins=40, color="#3b6ea5")
+    ax.axvline(37, color="#a5673b", linestyle="--", label="37 wks (preterm cutoff)")
+    ax.set_xlabel(col)
+    ax.set_ylabel("count")
+    ax.set_title(title)
+    ax.legend()
+    if sample_note:
+        fig.text(0.01, -0.02, _SAMPLE_NOTE, fontsize=8, color="#555555")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    return out_path
+
+
 def plot_missingness(df: pl.DataFrame, cols: list[str], out_path: str | Path) -> Path:
     """Bar chart of percent-null per column after de-sentinelling (silent-bug check)."""
     out_path = Path(out_path)

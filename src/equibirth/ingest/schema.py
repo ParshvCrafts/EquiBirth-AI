@@ -114,6 +114,24 @@ SENTINEL_MAP: dict[str, list] = {
 }
 
 
+def needed_raw_columns() -> list[str]:
+    """Union of every raw column the pipeline keeps in the slim interim Parquet.
+
+    Includes the target, the legitimate/timing/structural features, and the leakage variables (the
+    leakage vars are retained ONLY so the Phase 2 leakage-demonstration model and the FR6.1 detector
+    can use them; they never enter the primary feature matrix). Extra tobacco recodes are kept.
+    """
+    extra = {OBSTETRIC_GESTATION, "cig_1", "cig_2", "cig_3"}
+    cols = (
+        set(COLUMN_MAP)
+        | LEAKAGE_DETECTOR_VARS
+        | STRUCTURAL_EXCLUSION_VARS
+        | TIMING_CONDITIONAL_VARS
+        | extra
+    )
+    return sorted(cols)
+
+
 def harmonized_name(raw: str) -> str:
     """Return the analysis name for a raw column, or the raw name if unmapped."""
     return COLUMN_MAP.get(raw, raw)
