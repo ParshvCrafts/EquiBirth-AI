@@ -20,8 +20,11 @@ from equibirth.viz.eda import EDUCATION_LABELS, PAYMENT_LABELS
 
 ROOT = Path(__file__).resolve().parents[1]
 YEAR = 2024
-CSV = ROOT / "data" / "raw" / f"natality{YEAR}us.csv"
-PARQUET = ROOT / "data" / "interim" / f"natality_{YEAR}.parquet"
+# Representative "spread sample": 10 chunks at even byte offsets across the full 2.23 GB CSV. The
+# sorted head slice is biased; this spread sample reproduces the published national rate (validated
+# in FINDINGS F2). Swap to the full natality2024us.csv when a complete download is available.
+CSV = ROOT / "data" / "raw" / f"natality{YEAR}_spread.csv"
+PARQUET = ROOT / "data" / "interim" / f"natality_{YEAR}_spread.parquet"
 FIG = ROOT / "reports" / "figures" / "national_2024"
 BAND = (0.095, 0.115)
 

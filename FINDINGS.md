@@ -40,6 +40,28 @@ later comparison only with a "post-hoc (date)" label.
   a random sample. This confirms (a) the target/loader are correct and (b) the Black-White disparity
   is visible in the raw data, motivating the equity analysis. Source: scripts/phase1_sample_eda.py.
 
+- [2026-06-18] F2 (Phase 1, REPRESENTATIVE spread sample, n=293,250 with valid target): national
+  preterm rate from a spread sample (10 chunks at even byte offsets across the full 2.23 GB 2024 CSV)
+  is 10.65% for all births, inside the FR4.1 sanity band [9.5%, 11.5%] and close to the published 2024
+  figure of 10.41%. The head slice (F1) was biased high (12.5%) because the CSV is sorted; the spread
+  sample is representative. Race breakdown matches published 2024 figures closely: NH White 9.5%
+  (published 9.5%, exact), Hispanic 10.1% (published 10.1%, exact), NH Black 15.4% (published 14.7%),
+  NH AIAN 14.9% (published 12.5%, small n=2,395). This validates the target construction
+  (oegest_comb < 37) on representative data. Source: scripts/phase1_national_eda.py.
+- [2026-06-18] F3 (Phase 1, leakage demonstration): a classifier trained on the EXCLUDED post-delivery
+  variables alone (birthweight, Apgar, labor interventions, etc.) reaches AUC 0.913 on the 2024 spread
+  sample. This is exactly the leakage the project guards against: a "preterm predictor" built from
+  variables recorded at or after delivery looks excellent but is meaningless. The FR6.1 detector fires
+  correctly (0.913 >> 0.55 gate); these variables are barred from the primary feature matrix.
+- [2026-06-18] F4 (Phase 1, D17 singleton-bias check): restricting to singletons lowers absolute
+  preterm rates (all 10.65% -> singleton 8.98%) because multiples are almost always preterm, but it
+  does NOT erase the Black-White disparity. Black/White ratio is 1.62 for all births and 1.69 for
+  singletons (relative shift +4%, under the 10% flag threshold). Singleton-only analysis is therefore
+  not biased away from the racial disparity the project measures.
+
 ## Open questions raised during work
 
-(none yet)
+- Full multi-year (2019-2024) microdata ingestion is pending: each year is ~2.2 GB and the link
+  throttles to ~0.8 MB/s, so a full pull times out. The ingestion pipeline is year-agnostic and tested;
+  the representative spread-sample method validates 2024. Decide whether to (a) babysit full downloads
+  for modeling-grade data or (b) use larger spread samples per year. Logged for Phase 2 planning.

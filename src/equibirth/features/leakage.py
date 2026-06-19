@@ -19,6 +19,7 @@ import polars as pl
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
 
 from equibirth.ingest import schema
 
@@ -54,7 +55,9 @@ def _fit_auc(X: np.ndarray, y: np.ndarray) -> float:
     if len(np.unique(y)) < 2:
         return 0.5
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, random_state=_SEED, stratify=y)
-    model = LogisticRegression(max_iter=1000, class_weight="balanced")
+    scaler = StandardScaler().fit(Xtr)
+    Xtr, Xte = scaler.transform(Xtr), scaler.transform(Xte)
+    model = LogisticRegression(max_iter=2000, class_weight="balanced")
     model.fit(Xtr, ytr)
     proba = model.predict_proba(Xte)[:, 1]
     return float(roc_auc_score(yte, proba))

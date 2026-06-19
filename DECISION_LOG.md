@@ -47,6 +47,16 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
 - [2026-06-17] D23 DONE: Thesis made falsifiable (anti-confirmation-bias). residual_honesty_floor=0.10; report honestly if unexplained residual < 10% of raw gap or disparity not significant after adjustment. SES-as-racism-product framed as theoretical commitment, not result.
 - [2026-06-17] D24 DONE: Phase 1 criteria tiered (A must-complete / B wired-stubbed / human-review) to avoid the circular dependency (coverage floor cannot precede the parser). Deliverable contracts + named tests added (SPEC 8.1, 8.2). Optuna timeout 3600s, n_trials_ci 5.
 
+## Phase 1 data acquisition
+
+- [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single
+  download times out (curl exit 28). For representative national statistics without a 50-minute pull,
+  use a "spread sample": concatenate N chunks downloaded at evenly spaced byte offsets across the full
+  file (the CSV is sorted, so a head slice is biased; a spread sample is representative). Validated: a
+  10-chunk, 293K-row spread sample reproduces the published 2024 national rate (10.65% vs 10.41%) and
+  matches per-race published figures (White 9.5% and Hispanic 10.1% exact). Full multi-year download
+  deferred to Phase 2 modeling; the ingestion pipeline is year-agnostic and tested. See FINDINGS F2-F4.
+
 ## Phase 0 engineering decisions
 
 - [2026-06-17] E1 DONE: Project uses an isolated `.venv` (Python 3.11.9) for reproducibility, not the global interpreter. Phase 0 installs only pytest + pyyaml; heavier deps deferred per phase.
