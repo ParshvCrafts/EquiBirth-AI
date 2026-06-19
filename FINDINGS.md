@@ -69,7 +69,23 @@ later comparison only with a "post-hoc (date)" label.
   gap between the leaky and clean models (0.91 vs 0.67) is the teaching result. RQ1 is now answered at
   the single-year level (ceiling ~0.67); multi-year confirmation pending. Source: scripts/phase2_ceiling_check.py.
 
+- [2026-06-18] F6 (Phase 2, MULTI-YEAR, 2019-2024, 1,986,314 singleton births, 106 features, metrics
+  on a 794,040-row untouched held-out partition): the modest performance ceiling holds across all six
+  years. Logistic regression AUC-ROC 0.670 (AUC-PR 0.198); HistGradientBoosting AUC-ROC 0.684 (AUC-PR
+  0.207) at prevalence 0.089. This confirms F5 at scale and answers RQ1: individual prediction from
+  birth-certificate features is modest (about 0.67-0.68), squarely in the published administrative-data
+  range. Per-year national rates were all inside the FR4.1 band (2019 10.6%, 2020 10.5%, 2021 10.7%,
+  2022 10.8%, 2023 10.9%, 2024 10.7%). The deterministic stratified splits give matched prevalence
+  across partitions (0.0892 in every split). Source: scripts/phase2_build_dataset.py.
+
 ## Open questions raised during work
+
+- [2026-06-18] PRELIMINARY (not yet a finding): HistGBM held-out AUC-ROC differs by group: NH White
+  0.686, NH Black 0.680, Hispanic 0.654, NH Asian 0.642, NH AIAN 0.685, NH Multiracial 0.674. The
+  model appears to discriminate somewhat WORSE for Hispanic and Asian mothers. This is raw AUC-ROC only,
+  with no confidence intervals, no equal-opportunity or calibration analysis, and no multiple-comparison
+  control. Treat strictly as a hypothesis for the Phase 4/7 fairness audit (FR8.1, FR9), which will add
+  bootstrap CIs, stratified permutation tests, BH correction, and calibration-by-group before any claim.
 
 - Full multi-year (2019-2024) microdata ingestion is pending: each year is ~2.2 GB and the link
   throttles to ~0.8 MB/s, so a full pull times out. The ingestion pipeline is year-agnostic and tested;
