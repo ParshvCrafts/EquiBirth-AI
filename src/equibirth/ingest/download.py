@@ -59,6 +59,75 @@ def download_csv(
     return out_path
 
 
+def _http_range(url: str, start: int, size: int, timeout: int = 300) -> bytes:
+    """Fetch ``size`` bytes from ``start`` via an HTTP Range request."""
+    req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{start + size - 1}"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def remote_size(url: str, timeout: int = 60) -> int:
+    """Total byte size of a remote file via a 1-byte Range request's Content-Range header."""
+    req = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        cr = resp.headers.get("Content-Range", "")
+    if "/" not in cr:
+        raise RuntimeError(f"Server did not return Content-Range for {url}")
+    return int(cr.rsplit("/", 1)[1])
+
+
+def assemble_spread_sample(
+    chunks: list[bytes], *, has_header_first: bool = True
+) -> bytes:
+    """Assemble byte chunks taken from spaced offsets into one valid CSV.
+
+    The first chunk keeps its header; every chunk is trimmed to whole lines (a range request cuts
+    mid-row at both ends). Pure function so the offset/trim logic is unit-testable without network.
+    """
+    parts: list[bytes] = []
+    for i, raw in enumerate(chunks):
+        body = raw
+        if i == 0 and has_header_first:
+            body = body[: body.rfind(b"\n")] if b"\n" in body else body
+        else:
+            # drop partial first line (mid-row start) and partial last line
+            start = body.find(b"\n")
+            body = body[start + 1:] if start != -1 else b""
+            end = body.rfind(b"\n")
+            body = body[:end] if end != -1 else body
+        if body:
+            parts.append(body)
+    return b"\n".join(parts)
+
+
+def build_spread_sample(
+    year: int,
+    out_dir: str | Path,
+    *,
+    n_chunks: int = 10,
+    chunk_bytes: int = 18_000_000,
+    template: str = CSV_URL_TEMPLATE,
+    fetch=None,
+    total_bytes: int | None = None,
+) -> Path:
+    """Download a representative spread sample: ``n_chunks`` chunks at evenly spaced byte offsets.
+
+    A head slice of the (sorted) NBER CSV is biased; sampling across the whole file is representative
+    (validated in FINDINGS F2). ``fetch(url, start, size)`` and ``total_bytes`` are injectable for
+    tests. Returns the written path.
+    """
+    out_dir = ensure_dir(out_dir)
+    url = build_url(year, template)
+    fetch = fetch or _http_range
+    total = total_bytes if total_bytes is not None else remote_size(url)
+    step = total // n_chunks
+    chunks = [fetch(url, i * step, chunk_bytes) for i in range(n_chunks)]
+    data = assemble_spread_sample(chunks)
+    out_path = out_dir / f"natality{year}_spread.csv"
+    out_path.write_bytes(data)
+    return out_path
+
+
 def count_csv_rows(path: str | Path) -> int:
     """Count data rows (excluding the header) without loading the file into memory."""
     path = Path(path)

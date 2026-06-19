@@ -8,7 +8,7 @@ produced it. Statistics carried from `plan.md` are scaffolding, not findings.
 
 ## Research questions (live; EDA may add, prune, or flag)
 
-1. How well can preterm birth be predicted from birth-record features, and what is the realistic ceiling? (status: open)
+1. How well can preterm birth be predicted from birth-record features, and what is the realistic ceiling? (status: answered at single-year level, F5: AUC-ROC ~0.67; multi-year confirmation pending)
 2. Which features are strongest predictors, and do they differ across racial/ethnic groups? (status: open)
 3. Do models perform equitably across race and SES proxies (education, payment source, WIC) on equal opportunity, calibration, disparate impact? (status: open)
 4. How much of the racial gap is associated with measured SES/access vs unexplained after adjustment? (status: open)
@@ -58,6 +58,16 @@ later comparison only with a "post-hoc (date)" label.
   does NOT erase the Black-White disparity. Black/White ratio is 1.62 for all births and 1.69 for
   singletons (relative shift +4%, under the 10% flag threshold). Singleton-only analysis is therefore
   not biased away from the racial disparity the project measures.
+
+- [2026-06-18] F5 (Phase 2, CENTRAL FINDING, 2024 spread sample, 284,246 singleton births, 106
+  primary features): a model built from legitimate pre-delivery birth-certificate features predicts
+  preterm birth only modestly. Logistic regression AUC-ROC 0.668 (AUC-PR 0.193); HistGradientBoosting
+  AUC-ROC 0.679 (AUC-PR 0.200), at a test prevalence of 0.090. This sits squarely in the published
+  0.62-0.70 ceiling for administrative/birth-certificate data (Correction 1), so the honest thesis
+  holds: individual prediction from these records is modest. By contrast, a model built from the
+  EXCLUDED post-delivery variables reaches AUC 0.913, quantifying the leakage trap (Correction 2): the
+  gap between the leaky and clean models (0.91 vs 0.67) is the teaching result. RQ1 is now answered at
+  the single-year level (ceiling ~0.67); multi-year confirmation pending. Source: scripts/phase2_ceiling_check.py.
 
 ## Open questions raised during work
 
