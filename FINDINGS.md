@@ -94,6 +94,20 @@ later comparison only with a "post-hoc (date)" label.
   coarse features map to either outcome, so the model cannot memorize individuals. Disclosed as a
   known property of administrative microdata.
 
+- [2026-06-19] F9 (Phase 3 baselines, calibrated, 794,036 held-out singleton births, prevalence
+  0.089): logistic regression (the calibration reference), decision tree, and random forest, each with
+  balanced class weights and isotonic recalibration on dev_val. Random forest is best (AUC-PR 0.175,
+  95% CI [0.173, 0.177]; AUC-ROC 0.651); logistic 0.167 / 0.633; decision tree 0.158 / 0.623. The
+  headline result is CALIBRATION: after isotonic recalibration every model has ECE around 0.001 (Brier
+  ~0.079), so the predicted risks are trustworthy. MCE is higher (~0.20) but driven by a single sparse
+  high-probability bin, not a systematic bias. Calibration holds ACROSS race: ECE is below 0.003 for
+  all large groups (NH White 0.0005, NH Black 0.0028, Hispanic 0.0019; AIAN 0.011 and NHOPI 0.014 are
+  higher but small-n). Discrimination is modestly lower for Hispanic and NH Asian (AUC-ROC ~0.60) than
+  NH White (0.628); this is now measured with tiered suppression but still needs equal-opportunity,
+  permutation tests, and BH correction (Phase 4/7) before any fairness claim. The calibration-first
+  design is validated: modest discrimination paired with risk scores that are honest across groups.
+  Source: scripts/phase3_baselines.py; reports/phase3_baseline_metrics.md.
+
 ## Open questions raised during work
 
 - [2026-06-18] PRELIMINARY (not yet a finding; figures from the conservative leakage-free model, F7):

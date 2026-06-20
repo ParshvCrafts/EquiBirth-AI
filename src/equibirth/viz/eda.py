@@ -125,6 +125,29 @@ def plot_distribution(df: pl.DataFrame, col: str, out_path: str | Path, *, title
     return out_path
 
 
+def plot_reliability(curves: dict, out_path: str | Path, *, title: str) -> Path:
+    """Reliability diagram. ``curves`` maps a label to (mean_pred, observed_rate, counts) arrays.
+
+    A well-calibrated model tracks the diagonal: a predicted 30% risk should match a 30% observed
+    rate. Curves stratified by race make calibration-by-group visible (the fairness-critical view).
+    """
+    out_path = Path(out_path)
+    ensure_dir(out_path.parent)
+    fig, ax = plt.subplots(figsize=(6.5, 6))
+    ax.plot([0, 1], [0, 1], "--", color="#888888", label="perfect calibration")
+    for label, (mp, obs, counts) in curves.items():
+        valid = counts > 0
+        ax.plot(mp[valid], obs[valid], marker="o", linewidth=1.5, label=label)
+    ax.set_xlabel("Mean predicted probability")
+    ax.set_ylabel("Observed preterm rate")
+    ax.set_title(title)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    return out_path
+
+
 def plot_missingness(df: pl.DataFrame, cols: list[str], out_path: str | Path) -> Path:
     """Bar chart of percent-null per column after de-sentinelling (silent-bug check)."""
     out_path = Path(out_path)
