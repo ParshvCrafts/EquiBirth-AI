@@ -108,6 +108,25 @@ later comparison only with a "post-hoc (date)" label.
   design is validated: modest discrimination paired with risk scores that are honest across groups.
   Source: scripts/phase3_baselines.py; reports/phase3_baseline_metrics.md.
 
+- [2026-06-19] F10 (Phase 4, boosting + first formal fairness audit, held-out 794K): XGBoost (Optuna,
+  25 trials) is the best model so far at held-out AUC-PR 0.182, AUC-ROC 0.657, ECE 0.001; LightGBM is
+  essentially tied (0.180 / 0.656). Gradient-boosted trees edge out the random forest (0.651) and the
+  linear baseline, consistent with Correction 4 (trees lead on tabular data; deep learning not yet
+  tested). The improvement over baselines is small, reinforcing the modest-ceiling thesis.
+  FAIRNESS (XGBoost, screening threshold 0.086 set on dev_val for ~60% sensitivity; held-out sens 0.61,
+  spec 0.61; equal opportunity = TPR gap vs NH White, BH-corrected): the result is nuanced and the
+  opposite of the naive worry. Equal-opportunity differences are POSITIVE for most groups (NH Black
+  +0.420, NH AIAN +0.266, NH NHOPI +0.226, NH Multiracial +0.088, Hispanic +0.039), with NH Asian
+  slightly negative (-0.044); all BH p = 0.002. That is, at a single threshold the model has HIGHER
+  sensitivity for higher-baseline-risk groups, not lower, so it does not miss more real preterm cases
+  for Black mothers. The cost shows up as DISPARATE IMPACT: positive-prediction ratios are large (NH
+  Black 2.86, NH AIAN 2.07, NH NHOPI 1.79), i.e. Black mothers are flagged about 2.9 times as often as
+  White mothers. The honest reading: this reflects genuinely higher preterm prevalence (12.9% vs 7.8%),
+  so a single threshold trades higher detection in high-risk groups against over-flagging them. Whether
+  that is desirable is a value judgment, examined with threshold optimization and the disparate-treatment
+  vs disparate-impact tradeoff in Phase 7. This is one model at one operating point; not a final claim.
+  Source: scripts/phase4_boosting_fairness.py; reports/phase4_boosting_fairness.md.
+
 ## Open questions raised during work
 
 - [2026-06-18] PRELIMINARY (not yet a finding; figures from the conservative leakage-free model, F7):
