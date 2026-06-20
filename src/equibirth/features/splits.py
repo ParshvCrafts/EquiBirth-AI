@@ -2,8 +2,9 @@
 
 The naming avoids the tuning-vs-final "validation" collision (DECISION_LOG D18):
 - ``held_out_final``: untouched until final reporting; all headline metrics and bootstrap CIs use it.
-- ``dev_train`` / ``dev_val`` / ``dev_test``: the development partition. ``dev_val`` scores Optuna
-  trials and early stopping; ``dev_test`` is a quick in-development smoke check.
+- ``dev_train`` / ``dev_val`` / ``dev_test``: the development partition. ``dev_val`` (the SPEC's
+  "dev_internal_val", config ``sampling.dev_internal_val_fraction``) scores Optuna trials and early
+  stopping; ``dev_test`` is used for probability calibration and a quick in-development smoke check.
 
 Splits are stratified by a composite key (outcome x race/ethnicity x year by default) so every
 subgroup is represented in each partition, and are reproducible from the seed. The labels are written

@@ -78,6 +78,38 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
   age-bracket breaks unified in schema.AGE_BRACKET_BREAKS; spread-sample edge case and leakage-detector
   empty-input case hardened.
 
+## Judge pass on Phases 3-7 (2026-06-20, 3 fresh-context agents: code, data/stats, judge/spec)
+
+- [2026-06-20] D30 DONE: Decomposition headline corrected. The earlier 43% explained was the
+  optimistic endpoint because the adjustment set included clinical-history mediators (prior preterm,
+  the medical-risk composite). The PRIMARY decomposition now adjusts only for demographic + SES/access
+  covariates (age, education, payment, WIC, BMI, marital, tobacco) and EXCLUDES mediators; a sensitivity
+  adds clinical history. Reported as a range (roughly 30-40% explained), not a single point, with the
+  covariates-are-products-of-racism caveat making even that an overstatement. Decomposition now uses the
+  held-out partition for consistency. Source: data/stats critic HIGH-2.
+- [2026-06-20] D31 DONE: Calibration framing corrected (was oversold). Added quantile-bin ECE, an MCE
+  minimum-bin-size guard (30 rows), and a risk-spread diagnostic (share of predictions within +/-5pp of
+  the base rate, about 84%). FINDINGS and the Model Card no longer call the scores "trustworthy" without
+  qualification: low ECE means aggregate calibration, NOT reliable individual risk stratification.
+  Source: data/stats critic BLOCKER-1/2.
+- [2026-06-20] D32 DONE: Held-out leakage in Phase 7 mitigation fixed: equal-opportunity and screening
+  thresholds are now derived on dev_test and only evaluated on held-out (Phase 4 already did this).
+  Bootstrap iterations raised from 800 to the configured 2000 (FR8.1). Phase 3 now calibrates on
+  dev_test (not dev_val) and reports raw vs calibrated ECE. Source: code reviewer B1, judge M3/L1.
+- [2026-06-20] D33 DECISION: SPEC FR9 named Fairlearn + Aequitas. The hand-rolled metrics (equal
+  opportunity, demographic parity, disparate impact, stratified permutation null, BH correction,
+  threshold optimizer) are kept as the PRIMARY implementation because they are transparent and fully
+  tested, and a Fairlearn cross-check (MetricFrame) is added as an independent validation plus an import
+  smoke test. Aequitas is NOT adopted (heavy dependency, redundant with the above); SPEC FR9 is amended
+  to reflect "hand-rolled primary + Fairlearn cross-check" rather than mandating Aequitas. README/SPEC
+  updated. Source: judge BLOCKER B1.
+- [2026-06-20] D34 DEFERRED: SPEC FR7 lists CatBoost, FT-Transformer/TabNet, and a stacked ensemble.
+  These are scheduled as Phase 5 (deep learning) and Phase 6 (ensemble) in the roadmap and are
+  explicitly deferred, not dropped. Rationale: gradient-boosted trees (XGBoost/LightGBM) already
+  establish the expected top tabular performance (Correction 4); DL is a benchmark with a wall-clock
+  cost, and the ensemble depends on the DL base learner. CatBoost is a fast add scheduled with Phase 6.
+  Source: judge M2.
+
 ## Phase 1 data acquisition
 
 - [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single

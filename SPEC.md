@@ -91,7 +91,9 @@ columns, fall back to **2022-2024** and log it. 2020-2021 are flagged COVID-era 
     population counts, reliable for AIAN/NHOPI) from the **model-performance audit** (needs adequate
     cell sizes). Cross-group comparisons use AUC-ROC; AUC-PR not compared directly across prevalences.
 - **FR9 Fairness.** Demographic parity difference, equal-opportunity difference, disparate-impact ratio,
-  calibration-by-group; Fairlearn + Aequitas (versions pinned, imports smoke-tested, docs via context7
+  calibration-by-group. Implemented as transparent, fully-tested hand-rolled metrics (PRIMARY) with a
+  Fairlearn MetricFrame cross-check and an import smoke test (DECISION_LOG D33); Aequitas is not adopted
+  (heavy, redundant). Versions pinned, imports smoke-tested, docs via context7
   first). Each disparity metric carries a 95% bootstrap CI and a **stratified permutation-test** p-value
   (race labels shuffled within y=1 and within y=0 independently; Ojala & Garriga 2010), so the test
   isolates disparity from base-rate differences. Metrics whose CI includes parity are labeled "not

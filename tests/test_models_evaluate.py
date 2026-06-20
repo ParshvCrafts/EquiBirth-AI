@@ -62,6 +62,31 @@ def test_stratified_report_tiers():
     assert res["tiny"].status in {"wide_ci", "suppressed"}
 
 
+def test_mce_min_bin_guard_ignores_sparse_bins():
+    # one well-populated bin near-perfect, one 1-sample bin with a big gap -> guard ignores the sparse bin
+    y = np.array([0] * 100 + [1])
+    p = np.array([0.1] * 100 + [0.95])   # the lone high-prob row is "wrong" (label 1, fine) but sparse
+    # build a case where sparse bin would inflate MCE: 1 row predicted 0.95 but observed 0
+    y2 = np.array([0] * 100 + [0])
+    p2 = np.array([0.10] * 100 + [0.95])
+    assert ev.mce(y2, p2, n_bins=10, min_bin_size=30) < 0.2     # sparse 0.95 bin ignored
+    assert ev.mce(y2, p2, n_bins=10, min_bin_size=1) > 0.5      # without guard, dominated by it
+
+
+def test_ece_quantile_higher_when_clustered():
+    rng = _rng()
+    n = 20000
+    # predictions clustered near base rate but a miscalibrated tail
+    p = np.concatenate([rng.uniform(0.05, 0.10, n - 200), rng.uniform(0.8, 0.95, 200)])
+    y = (rng.uniform(0, 1, len(p)) < 0.09).astype(int)  # true rate ~0.09 regardless -> tail miscalibrated
+    assert ev.ece_quantile(y, p, n_bins=10) >= ev.ece(y, p, n_bins=10) - 1e-9
+
+
+def test_fraction_near_base_rate():
+    p = np.array([0.09, 0.10, 0.50, 0.92])
+    assert ev.fraction_near_base_rate(p, base_rate=0.09, window=0.05) == 0.5
+
+
 def test_calibration_curve_shapes():
     y = np.array([0, 1, 0, 1, 1, 0])
     p = np.array([0.1, 0.9, 0.2, 0.8, 0.6, 0.3])

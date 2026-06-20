@@ -4,7 +4,8 @@ Predicting preterm birth and auditing racial equity in U.S. maternal health.
 
 EquiBirth AI predicts preterm birth (delivery before 37 completed weeks) from U.S.
 birth-certificate features and rigorously audits whether such models, and the underlying
-outcomes, are equitable across race and ethnicity, income, and education. The honest thesis:
+outcomes, are equitable across race and ethnicity and SES proxies (education, payment source,
+WIC). The honest thesis:
 individual prediction from administrative data is modest, while the racial disparity is large
 and only partly explained by measured factors. Responsible AI is the organizing narrative, not
 a final checkbox.

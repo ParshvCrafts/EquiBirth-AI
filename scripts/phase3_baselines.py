@@ -27,7 +27,7 @@ DATA = ROOT / "data" / "processed" / "modeling_2019_2024.parquet"
 FIG = ROOT / "reports" / "figures" / "phase3"
 TABLE = ROOT / "reports" / "phase3_baseline_metrics.md"
 SEED = CFG.get("project.random_seed")
-N_BOOT = 800           # runner value; config evaluation.bootstrap_iters (2000) is the final-report value
+N_BOOT = CFG.get("evaluation.bootstrap_iters")     # 2000 per SPEC FR8.1
 NON_FEATURES = {"preterm", "split", "mother_race_ethnicity", "meduc", "pay", "birth_year"}
 
 
@@ -41,27 +41,40 @@ def main() -> None:
     valid = y >= 0
 
     tr = (split == "dev_train") & valid
-    val = (split == "dev_val") & valid
+    cal = (split == "dev_test") & valid     # calibrate on dev_test (dev_val is reserved for tuning)
     ho = (split == "held_out_final") & valid
-    preds = baselines.fit_predict(X, y, tr, val, ho, calibrate=True, seed=SEED)
+    cal_preds = baselines.fit_predict(X, y, tr, cal, ho, calibrate=True, seed=SEED)
+    raw_preds = baselines.fit_predict(X, y, tr, cal, ho, calibrate=False, seed=SEED)
 
     yho = y[ho]
+    base = yho.mean()
     race_ho = df["mother_race_ethnicity"].to_numpy()[ho]
-    print(f"held-out n={ho.sum():,} prevalence={yho.mean():.4f}  (calibrated probabilities)\n")
+    print(f"held-out n={ho.sum():,} prevalence={base:.4f}\n")
 
-    lines = ["# Phase 3 baseline metrics (held-out, calibrated)", "",
-             f"Held-out n={int(ho.sum()):,}, prevalence={yho.mean():.4f}. "
-             f"Bootstrap CIs: {N_BOOT} stratified resamples. Primary metric AUC-PR.", "",
-             "| model | AUC-PR [95% CI] | AUC-ROC | Brier | ECE | MCE |",
-             "|---|---|---|---|---|---|"]
-    for name, p in preds.items():
+    lines = ["# Phase 3 baseline metrics (held-out)", "",
+             f"Held-out n={int(ho.sum()):,}, prevalence={base:.4f}. "
+             f"Bootstrap CIs: {N_BOOT} stratified resamples. Primary metric AUC-PR. "
+             "Calibration trained on dev_test; raw vs calibrated ECE shown to quantify the "
+             "recalibration effect. MCE uses a 30-row minimum bin. Quantile-bin ECE (equal mass per "
+             "bin) is the stricter calibration summary.", "",
+             "| model | AUC-PR [95% CI] | AUC-ROC | Brier | ECE raw | ECE cal | ECE quantile | MCE |",
+             "|---|---|---|---|---|---|---|---|"]
+    for name in cal_preds:
+        p, praw = cal_preds[name], raw_preds[name]
         pr, pr_lo, pr_hi = ev.bootstrap_ci(ev.auc_pr, yho, p, n=N_BOOT, seed=SEED)
-        roc = ev.auc_roc(yho, p)
-        b, e, m = ev.brier(yho, p), ev.ece(yho, p), ev.mce(yho, p)
+        roc, b = ev.auc_roc(yho, p), ev.brier(yho, p)
+        e_raw, e_cal = ev.ece(yho, praw), ev.ece(yho, p)
+        e_q, m = ev.ece_quantile(yho, p), ev.mce(yho, p)
         print(f"{name:<20} AUC-PR={pr:.3f} [{pr_lo:.3f},{pr_hi:.3f}]  AUC-ROC={roc:.3f}  "
-              f"Brier={b:.4f}  ECE={e:.4f}  MCE={m:.4f}")
+              f"ECE raw={e_raw:.4f}->cal={e_cal:.4f}  ECEq={e_q:.4f}  MCE={m:.3f}")
         lines.append(f"| {name} | {pr:.3f} [{pr_lo:.3f}, {pr_hi:.3f}] | {roc:.3f} | "
-                     f"{b:.4f} | {e:.4f} | {m:.4f} |")
+                     f"{b:.4f} | {e_raw:.4f} | {e_cal:.4f} | {e_q:.4f} | {m:.3f} |")
+
+    near = ev.fraction_near_base_rate(cal_preds["random_forest"], base)
+    lines += ["", f"Risk-spread diagnostic: {near*100:.0f}% of random-forest predictions fall within "
+              f"+/-5pp of the {base*100:.1f}% base rate, so low ECE reflects aggregate calibration, "
+              "not individual risk stratification.", ""]
+    preds = cal_preds
 
     # logistic regression is the calibration reference for the stratified + reliability views
     ref = "logistic_regression"

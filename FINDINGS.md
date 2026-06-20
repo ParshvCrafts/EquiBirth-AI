@@ -11,7 +11,7 @@ produced it. Statistics carried from `plan.md` are scaffolding, not findings.
 1. How well can preterm birth be predicted from birth-record features, and what is the realistic ceiling? (status: answered at single-year level, F5: AUC-ROC ~0.67; multi-year confirmation pending)
 2. Which features are strongest predictors, and do they differ across racial/ethnic groups? (status: open)
 3. Do models perform equitably across race and SES proxies (education, payment source, WIC) on equal opportunity, calibration, disparate impact? (status: open)
-4. How much of the racial gap is associated with measured SES/access vs unexplained after adjustment? (status: answered, F11: ~43% explained, ~57% unexplained lower bound)
+4. How much of the racial gap is associated with measured SES/access vs unexplained after adjustment? (status: answered, F11: ~33% explained (SES/demographic only), ~67% unexplained lower bound; up to ~44% if over-adjusting for clinical-history mediators)
 5. What actionable, policy-relevant levers does the analysis point to (stated with causal humility)? (status: partial, F11: measured SES/access closes <half the gap; majority is structural)
 6. Is individual-level prediction from administrative birth records even adequate for clinical use, or do these data support population-level equity diagnosis only? (status: open, added from literature)
 
@@ -26,7 +26,13 @@ later comparison only with a "post-hoc (date)" label.
 - Planned exploratory (BH-corrected): demographic parity difference and disparate-impact ratio per
   race/ethnicity group vs NH White; calibration-by-group (ECE) per race/ethnicity group; the same
   metrics stratified by education level and by payment source; race-stratified top-feature comparison.
-- Hypothesized directions (to be filled at registration, before EDA): __TODO before Phase 2 modeling__.
+- Hypothesized directions (registered post-hoc 2026-06-20, AFTER the EDA in F1-F8; therefore the
+  fairness results F10/F11 are treated as EXPLORATORY, not confirmatory, and are BH corrected):
+  given the literature, we expected, before fitting, that disadvantaged groups (NH Black, NH AIAN)
+  would show worse equal opportunity (lower TPR) than NH White at a fixed threshold. The data
+  contradicted that naive expectation at the low screening threshold (TPR was higher for those
+  groups, with the cost appearing as disparate impact); this reversal is itself reported as a
+  finding. Because the directions were set after EDA, no result here is labeled confirmatory.
 
 ## Confirmed findings
 
@@ -98,14 +104,17 @@ later comparison only with a "post-hoc (date)" label.
   0.089): logistic regression (the calibration reference), decision tree, and random forest, each with
   balanced class weights and isotonic recalibration on dev_val. Random forest is best (AUC-PR 0.175,
   95% CI [0.173, 0.177]; AUC-ROC 0.651); logistic 0.167 / 0.633; decision tree 0.158 / 0.623. The
-  headline result is CALIBRATION: after isotonic recalibration every model has ECE around 0.001 (Brier
-  ~0.079), so the predicted risks are trustworthy. MCE is higher (~0.20) but driven by a single sparse
-  high-probability bin, not a systematic bias. Calibration holds ACROSS race: ECE is below 0.003 for
-  all large groups (NH White 0.0005, NH Black 0.0028, Hispanic 0.0019; AIAN 0.011 and NHOPI 0.014 are
-  higher but small-n). Discrimination is modestly lower for Hispanic and NH Asian (AUC-ROC ~0.60) than
-  NH White (0.628); this is now measured with tiered suppression but still needs equal-opportunity,
-  permutation tests, and BH correction (Phase 4/7) before any fairness claim. The calibration-first
-  design is validated: modest discrimination paired with risk scores that are honest across groups.
+  CALIBRATION (stated honestly after the judge pass; calibration now trained on dev_test, not dev_val):
+  after isotonic recalibration every model has a low uniform-bin ECE (~0.001) AND a low quantile-bin
+  ECE (~0.001-0.002); MCE is ~0.06 once a 30-row minimum-bin guard removes sparse-bin noise (the
+  earlier ~0.20 was a binning artifact). IMPORTANT QUALIFICATION: about 85% of predictions fall within
+  plus or minus 5 percentage points of the ~9% base rate, so the low ECE means the scores are
+  well-calibrated IN AGGREGATE, NOT that the model provides reliable individual risk stratification.
+  Calibration holds across large race groups (ECE below 0.003). Discrimination is modestly lower for
+  Hispanic and NH Asian (AUC-ROC ~0.60) than NH White (~0.63); measured with tiered suppression and
+  treated as a hypothesis until the equal-opportunity, permutation, and BH-corrected analysis in Phase
+  4/7. The calibration-first design is validated only in the aggregate-calibration sense, not as a
+  substitute for discriminative power.
   Source: scripts/phase3_baselines.py; reports/phase3_baseline_metrics.md.
 
 - [2026-06-19] F10 (Phase 4, boosting + first formal fairness audit, held-out 794K): XGBoost (Optuna,
@@ -127,17 +136,21 @@ later comparison only with a "post-hoc (date)" label.
   vs disparate-impact tradeoff in Phase 7. This is one model at one operating point; not a final claim.
   Source: scripts/phase4_boosting_fairness.py; reports/phase4_boosting_fairness.md.
 
-- [2026-06-19] F11 (Phase 7, HEADLINE POLICY FINDING, answers RQ4 and RQ5): g-computation
-  decomposition of the Black-White singleton preterm gap. Raw gap (NH Black minus NH White) = 5.1
-  percentage points. After adjusting for measured covariates (maternal age, education, payment source,
-  WIC, BMI, prior history, medical-risk composite), 2.9 points remain. So about 43% of the gap is
-  statistically associated with measured socioeconomic and health factors, and about 57% is
-  unexplained. CRITICAL CAVEAT: the adjusting covariates (education, insurance/payment, WIC) are
-  themselves products of structural racism, so the explained share is inflated and the 57% unexplained
-  residual is a LOWER bound on the structural contribution. This is association consistent with
-  structural factors, not proof of a specific mechanism. Policy reading: targeting only the measured
-  SES/access factors would close less than half of the gap; the majority points to structural drivers
-  not captured on the birth certificate.
+- [2026-06-19; CORRECTED 2026-06-20 after the judge pass] F11 (Phase 7, HEADLINE POLICY FINDING,
+  answers RQ4 and RQ5): g-computation decomposition of the Black-White singleton preterm gap (held-out
+  partition). Raw gap (NH Black minus NH White) = 5.1 percentage points. PRIMARY decomposition adjusts
+  only for demographic and SES/access covariates (age, education, payment source, WIC, BMI, marital
+  status, tobacco) and EXCLUDES clinical-history mediators: 3.4 points remain, so about 33% of the gap
+  is associated with measured SES/demographic factors and about 67% is unexplained. (The earlier 43%
+  figure was the optimistic endpoint because it adjusted for clinical-history mediators such as prior
+  preterm birth and the medical-risk composite; a sensitivity that adds them gives 44% explained but
+  over-adjusts and must not be read causally. The honest explained share is a range of roughly 33-44%
+  depending on specification, with 33% the defensible primary.) CRITICAL CAVEAT: the adjusting
+  covariates (education, payment, WIC) are themselves products of structural racism, so even the 33%
+  explained share is an overstatement and the 67% unexplained residual is a LOWER bound on the
+  structural contribution. Association, not proof of mechanism. Policy reading: targeting only the
+  measured SES/access factors would close at most a third to a half of the gap; the majority points to
+  structural drivers not captured on the birth certificate.
   MITIGATION (RQ3 follow-up): post-processing equal-opportunity thresholds reduce disparate impact
   substantially (NH Black positive-flag ratio 2.69 -> 1.11, NH AIAN 1.96 -> 1.20, NH NHOPI 1.72 ->
   1.05) by using higher thresholds for higher-risk groups. This equalizes opportunity but is disparate
