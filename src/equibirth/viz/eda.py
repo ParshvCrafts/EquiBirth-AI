@@ -18,6 +18,7 @@ matplotlib.use("Agg")  # headless, file-only output
 import matplotlib.pyplot as plt
 import polars as pl
 
+from equibirth.ingest import schema
 from equibirth.utils.io import ensure_dir
 
 EDUCATION_LABELS = {
@@ -67,19 +68,25 @@ def plot_preterm_rate_by_group(
     return out_path
 
 
+def _age_bracket_labels() -> list[str]:
+    """String labels derived from schema.AGE_BRACKET_BREAKS (single source of truth)."""
+    breaks = schema.AGE_BRACKET_BREAKS
+    labels = [f"<{breaks[0]}"]
+    for lo, hi in zip(breaks[:-1], breaks[1:]):
+        labels.append(f"{lo}-{hi - 1}")
+    labels.append(f"{breaks[-1]}+")
+    return labels
+
+
 def add_age_bracket(df: pl.DataFrame) -> pl.DataFrame:
     """Add clinical maternal-age brackets (relationship with preterm is U-shaped, not linear)."""
     if "mager" not in df.columns:
         return df
-    return df.with_columns(
-        pl.when(pl.col("mager") < 20).then(pl.lit("<20"))
-        .when(pl.col("mager") < 25).then(pl.lit("20-24"))
-        .when(pl.col("mager") < 30).then(pl.lit("25-29"))
-        .when(pl.col("mager") < 35).then(pl.lit("30-34"))
-        .when(pl.col("mager") < 40).then(pl.lit("35-39"))
-        .otherwise(pl.lit("40+"))
-        .alias("age_bracket")
-    )
+    labels = _age_bracket_labels()
+    expr = pl.when(pl.col("mager") < schema.AGE_BRACKET_BREAKS[0]).then(pl.lit(labels[0]))
+    for i, brk in enumerate(schema.AGE_BRACKET_BREAKS[1:], start=1):
+        expr = expr.when(pl.col("mager") < brk).then(pl.lit(labels[i]))
+    return df.with_columns(expr.otherwise(pl.lit(labels[-1])).alias("age_bracket"))
 
 
 def singleton_race_diagnostic(df_all: pl.DataFrame) -> pl.DataFrame:

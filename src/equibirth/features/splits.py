@@ -31,61 +31,59 @@ def _strata_key(df: pl.DataFrame, cols: list[str]) -> np.ndarray:
     return key.to_numpy()
 
 
+def _safe_stratify(key: np.ndarray) -> np.ndarray | None:
+    """Return a stratify array (or None) where every class has at least 2 members."""
+    if len(key) == 0:
+        return None
+    can = len(set(key)) > 1 and np.min(np.unique(key, return_counts=True)[1]) >= 2
+    return key if can else None
+
+
 def assign_splits(
     df: pl.DataFrame,
     *,
     stratify_cols: list[str] | None = None,
     held_out_frac: float = 0.4,
-    dev_val_frac: float = 0.15,
-    dev_test_frac: float = 0.15,
+    dev_val_frac_of_dev: float = 0.15,
+    dev_test_frac_of_dev: float = 0.15,
     seed: int = 42,
 ) -> pl.Series:
     """Return a ``split`` label Series aligned to ``df`` rows.
 
-    Rare strata (fewer than 2 members) cannot be stratified; they are routed to the development
-    training partition so no row is dropped and the split stays deterministic.
+    ``held_out_frac`` is a fraction of the WHOLE dataset. ``dev_val_frac_of_dev`` and
+    ``dev_test_frac_of_dev`` are fractions of the DEVELOPMENT partition (what remains after holding
+    out), not of the whole dataset. Example: held_out_frac=0.4, dev_*=0.15 gives roughly 40% held
+    out, and within the remaining 60% dev rows, 15% val and 15% test, i.e. 40 / 42 / 9 / 9 overall.
+
+    Rows in a rare stratum (fewer than 2 members) cannot be stratified; they are assigned to
+    ``dev_train`` up front so no row is dropped and the split stays deterministic.
     """
     stratify_cols = stratify_cols or DEFAULT_STRATIFY
     n = df.height
-    idx = np.arange(n)
     key = _strata_key(df, stratify_cols)
+    labels = np.array(["dev_train"] * n, dtype=object)
 
-    # Collapse singleton strata into a shared bucket so train_test_split can stratify the rest.
+    # Route rare-stratum rows straight to dev_train; stratify only the rest.
     unique, counts = np.unique(key, return_counts=True)
     rare = set(unique[counts < 2])
-    key_safe = np.array(["__rare__" if k in rare else k for k in key], dtype=object)
-
-    can_stratify = len(set(key_safe)) > 1 and np.min(np.unique(key_safe, return_counts=True)[1]) >= 2
-    strat = key_safe if can_stratify else None
+    is_rare = np.array([k in rare for k in key])
+    pool = np.flatnonzero(~is_rare)
+    if pool.size == 0:
+        return pl.Series("split", labels)
 
     dev_idx, held_idx = train_test_split(
-        idx, test_size=held_out_frac, random_state=seed, stratify=strat
+        pool, test_size=held_out_frac, random_state=seed, stratify=_safe_stratify(key[pool])
     )
-
-    labels = np.array(["dev_train"] * n, dtype=object)
     labels[held_idx] = "held_out_final"
 
-    # within dev, carve val and test
-    dev_key = key_safe[dev_idx]
-    dev_unique, dev_counts = np.unique(dev_key, return_counts=True)
-    dev_rare = set(dev_unique[dev_counts < 2])
-    dev_key_safe = np.array(["__rare__" if k in dev_rare else k for k in dev_key], dtype=object)
-    dev_can = len(set(dev_key_safe)) > 1 and np.min(np.unique(dev_key_safe, return_counts=True)[1]) >= 2
-
-    rest_idx, valtest_idx = train_test_split(
-        dev_idx, test_size=dev_val_frac + dev_test_frac, random_state=seed,
-        stratify=dev_key_safe if dev_can else None,
+    vt_frac = dev_val_frac_of_dev + dev_test_frac_of_dev
+    _, valtest_idx = train_test_split(
+        dev_idx, test_size=vt_frac, random_state=seed, stratify=_safe_stratify(key[dev_idx])
     )
-    val_share = dev_val_frac / (dev_val_frac + dev_test_frac)
-    vt_key = key_safe[valtest_idx]
-    vt_unique, vt_counts = np.unique(vt_key, return_counts=True)
-    vt_rare = set(vt_unique[vt_counts < 2])
-    vt_key_safe = np.array(["__rare__" if k in vt_rare else k for k in vt_key], dtype=object)
-    vt_can = len(set(vt_key_safe)) > 1 and np.min(np.unique(vt_key_safe, return_counts=True)[1]) >= 2
-
+    val_share = dev_val_frac_of_dev / vt_frac
     val_idx, test_idx = train_test_split(
         valtest_idx, train_size=val_share, random_state=seed,
-        stratify=vt_key_safe if vt_can else None,
+        stratify=_safe_stratify(key[valtest_idx]),
     )
     labels[val_idx] = "dev_val"
     labels[test_idx] = "dev_test"

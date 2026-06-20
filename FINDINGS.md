@@ -78,10 +78,27 @@ later comparison only with a "post-hoc (date)" label.
   2022 10.8%, 2023 10.9%, 2024 10.7%). The deterministic stratified splits give matched prevalence
   across partitions (0.0892 in every split). Source: scripts/phase2_build_dataset.py.
 
+- [2026-06-18] F7 (review correction to F5/F6, supersedes the AUC figures there): after an independent
+  data/stats review, three reverse-causally entangled pregnancy-complication flags (eclampsia,
+  gestational hypertension, gestational diabetes) were removed from the primary model (D26). The honest
+  leakage-free multi-year ceiling is therefore lower: HistGBM held-out AUC-ROC 0.654 (AUC-PR 0.183),
+  Logistic 0.634 (AUC-PR 0.172), on 794,036 held-out singleton births at prevalence 0.089. Including
+  those complication flags raises HistGBM to 0.684, so they contribute about 3 AUC points; that gain is
+  not claimed in the conservative model because the conditions often cause preterm via induction. Both
+  figures sit within or just below the published 0.62-0.70 administrative-data ceiling, so RQ1's answer
+  (modest predictability) is unchanged and now more conservative.
+- [2026-06-18] F8 (near-duplicate audit, D28): 12.2% of held-out rows share an identical feature
+  fingerprint with a training row (no birth identifier exists in the public file; collisions are
+  expected with 103 mostly-categorical features). This does NOT inflate the metric: held-out AUC is
+  0.6528 on all rows vs 0.6529 on rows with no train-identical fingerprint (delta -0.0001). Identical
+  coarse features map to either outcome, so the model cannot memorize individuals. Disclosed as a
+  known property of administrative microdata.
+
 ## Open questions raised during work
 
-- [2026-06-18] PRELIMINARY (not yet a finding): HistGBM held-out AUC-ROC differs by group: NH White
-  0.686, NH Black 0.680, Hispanic 0.654, NH Asian 0.642, NH AIAN 0.685, NH Multiracial 0.674. The
+- [2026-06-18] PRELIMINARY (not yet a finding; figures from the conservative leakage-free model, F7):
+  HistGBM held-out AUC-ROC differs by group: NH White 0.653, NH Black 0.644, Hispanic 0.622, NH Asian
+  0.614, NH AIAN 0.654, NH NHOPI 0.657 (wide CI), NH Multiracial 0.648. The
   model appears to discriminate somewhat WORSE for Hispanic and Asian mothers. This is raw AUC-ROC only,
   with no confidence intervals, no equal-opportunity or calibration analysis, and no multiple-comparison
   control. Treat strictly as a hypothesis for the Phase 4/7 fairness audit (FR8.1, FR9), which will add

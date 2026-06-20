@@ -47,6 +47,37 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
 - [2026-06-17] D23 DONE: Thesis made falsifiable (anti-confirmation-bias). residual_honesty_floor=0.10; report honestly if unexplained residual < 10% of raw gap or disparity not significant after adjustment. SES-as-racism-product framed as theoretical commitment, not result.
 - [2026-06-17] D24 DONE: Phase 1 criteria tiered (A must-complete / B wired-stubbed / human-review) to avoid the circular dependency (coverage floor cannot precede the parser). Deliverable contracts + named tests added (SPEC 8.1, 8.2). Optuna timeout 3600s, n_trials_ci 5.
 
+## Independent review cycle (2026-06-18, 3 fresh-context agents: code, data/stats, spec)
+
+- [2026-06-18] D26 DONE: Eclampsia (rf_ehype), gestational hypertension (rf_ghype), and gestational
+  diabetes (rf_gdiab) reclassified from timing-conditional to IATROGENIC_ENTANGLED and REMOVED from the
+  primary feature matrix. They are mid/late-pregnancy conditions that often cause preterm via medically
+  indicated induction (reverse causal). Removing them lowered HistGBM held-out AUC 0.684 -> 0.654 and
+  Logistic 0.670 -> 0.634, so they contributed ~3 AUC points. The conservative leakage-free model
+  (~0.65) is now the honest default. They are retained in the raw frame for the post-hoc disparity
+  analysis, and a secondary "late-pregnancy clinical" model that adds them is an option for Phase 3
+  (labeled as using conditions known later in pregnancy). Source: data/stats critic HIGH finding.
+- [2026-06-18] D27 DONE: LEAKAGE_DETECTOR_VARS expanded with the real post-delivery columns confirmed
+  in the file: abnormal newborn conditions (ab_nicu/ab_aven*/ab_anti/ab_seiz/ab_surf), congenital
+  anomalies (ca_*), intrapartum infections (ip_gon/ip_syph/ip_chlam/ip_hepb/ip_hepc/no_infec),
+  delivery method/presentation (me_rout/me_pres/me_trial/rdmeth_rec/dmeth_rec). ld_prom is not a column
+  in this file (PROM not separately coded). Closes the D7 integrity gap. (These can never enter the
+  feature matrix anyway since they are not in COLUMN_MAP; the detector now knows them.)
+- [2026-06-18] D28 DONE: Near-duplicate scrutiny (stats critic). 12.2% of held-out rows share an
+  identical feature fingerprint with a dev_train row (no birth UID exists; 103 mostly-categorical
+  features over 2M rows make collisions expected). Quantified the optimism: held-out AUC full 0.6528
+  vs de-duplicated 0.6529, delta -0.0001. No meaningful inflation: identical coarse features map to
+  either outcome, so the model cannot memorize them. Documented as FINDINGS F7. No fix needed beyond
+  disclosure.
+- [2026-06-18] D29 DONE: Compliance fixes: removed all em dashes from tracked files (SPEC.md);
+  config.yaml now actually read at runtime by the scripts (seed, sanity band, threshold, race
+  categories, suppression floors) instead of hardcoded literals; FR1.1 confirmation now machine-logged
+  per year to reports/format_confirmation.json with a config-validation guard (FR1.4); splits saved to
+  data/processed/splits.parquet; added SPEC-mandated tests (test_format_gate_logged, test_schema_all_years,
+  test_preterm_rate_in_sanity_band, test_target_range_20_45, parametrized sentinel-overlap test);
+  age-bracket breaks unified in schema.AGE_BRACKET_BREAKS; spread-sample edge case and leakage-detector
+  empty-input case hardened.
+
 ## Phase 1 data acquisition
 
 - [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single

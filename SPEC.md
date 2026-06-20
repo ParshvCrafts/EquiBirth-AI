@@ -1,4 +1,4 @@
-# SPEC.md — EquiBirth AI (v0.3, FINAL — two review cycles applied)
+# SPEC.md - EquiBirth AI (v0.3, FINAL - two review cycles applied)
 
 > Derived from `plan.md`. Two full cycles of independent spec-review and critic subagents are
 > applied. All BLOCKER and HIGH findings are resolved here. Every requirement remains provisional
@@ -226,16 +226,16 @@ guard, bootstrap machinery, fairness library import smoke-tests, decomposition, 
 
 ### 8.2 Required Phase 1 tests (names + assertion)
 
-- `test_format_gate_logged` — DECISION_LOG records confirmed format + variable names.
-- `test_schema_all_years` — each parquet matches the declared schema.
-- `test_preterm_rate_in_sanity_band` — full-data rate in [0.095, 0.115].
-- `test_target_range_20_45` — gestation weeks within [20, 45].
+- `test_format_gate_logged` - DECISION_LOG records confirmed format + variable names.
+- `test_schema_all_years` - each parquet matches the declared schema.
+- `test_preterm_rate_in_sanity_band` - full-data rate in [0.095, 0.115].
+- `test_target_range_20_45` - gestation weeks within [20, 45].
 - `test_sentinel_does_not_overlap_valid_range` (parametrized per variable, e.g. UPREVIS, parity, DPLURAL).
-- `test_singleton_filter_counts` — expected ~3-4% reduction; race-stratified rates emitted.
-- `test_manifest_checksums` — manifest SHA-256/row counts validate.
+- `test_singleton_filter_counts` - expected ~3-4% reduction; race-stratified rates emitted.
+- `test_manifest_checksums` - manifest SHA-256/row counts validate.
 - `test_race_harmonized_totals_match_published_spot_check`.
-- `test_leakage_vars_absent_from_feature_matrix` — UPREVIS, DOREVIS, DBWT, LD_STER, etc. absent (Tier B wiring).
-- `test_no_composite_component_is_excluded` — FR6.2 guard (Tier B wiring).
+- `test_leakage_vars_absent_from_feature_matrix` - UPREVIS, DOREVIS, DBWT, LD_STER, etc. absent (Tier B wiring).
+- `test_no_composite_component_is_excluded` - FR6.2 guard (Tier B wiring).
 
 ## 9. Final acceptance criteria
 
@@ -263,10 +263,10 @@ The "modest predictability + large unexplained disparity" framing must be able t
 
 ## Review status
 
-- [x] Cycle 1: spec-review subagent (fresh context) — 32 findings, applied
-- [x] Cycle 1: critic subagent (fresh context) — 21 findings, applied
-- [x] Cycle 2: spec-review subagent (fresh context) — verdict reached, BLOCKER/HIGH applied
-- [x] Cycle 2: critic subagent (fresh context) — verdict reached, BLOCKER/HIGH applied
+- [x] Cycle 1: spec-review subagent (fresh context) - 32 findings, applied
+- [x] Cycle 1: critic subagent (fresh context) - 21 findings, applied
+- [x] Cycle 2: spec-review subagent (fresh context) - verdict reached, BLOCKER/HIGH applied
+- [x] Cycle 2: critic subagent (fresh context) - verdict reached, BLOCKER/HIGH applied
 
 SPEC v0.3 is the Phase 1 baseline. Residual MEDIUM/LOW items are tracked in DECISION_LOG and addressed
 in-phase. The FR1.1 confirmation gate is the first executable task.

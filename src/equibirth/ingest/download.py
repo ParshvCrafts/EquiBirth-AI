@@ -88,13 +88,14 @@ def assemble_spread_sample(
     for i, raw in enumerate(chunks):
         body = raw
         if i == 0 and has_header_first:
-            body = body[: body.rfind(b"\n")] if b"\n" in body else body
+            # keep header + whole rows; discard a partial tail (or a fragment with no newline at all)
+            body = body[: body.rfind(b"\n")] if b"\n" in body else b""
         else:
             # drop partial first line (mid-row start) and partial last line
             start = body.find(b"\n")
             body = body[start + 1:] if start != -1 else b""
             end = body.rfind(b"\n")
-            body = body[:end] if end != -1 else body
+            body = body[:end] if end != -1 else b""
         if body:
             parts.append(body)
     return b"\n".join(parts)

@@ -20,20 +20,30 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from equibirth.features import dataset
+from equibirth.features import dataset, splits
+from equibirth.utils.config import load_config
 from equibirth.utils.seeds import set_seeds
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "processed" / "modeling_2019_2024.parquet"
-YEARS = [2019, 2020, 2021, 2022, 2023, 2024]
-SEED = 42
+CFG = load_config(ROOT / "config.yaml")
+YEARS = CFG.get("data.natality_years")
+SEED = CFG.get("project.random_seed")
+THRESHOLD = CFG.get("data.preterm_threshold_weeks")
+RACE_GROUPS = CFG.get("data.race_ethnicity_harmonized_categories")
+SUPPRESS_FLOOR = CFG.get("evaluation.cell_suppression_floor")
+FULL_CI_FLOOR = CFG.get("evaluation.full_ci_floor")
 
 
 def main() -> None:
     set_seeds(SEED)
-    bundle = dataset.assemble(YEARS, RAW, singletons_only=True, seed=SEED)
+    bundle = dataset.assemble(
+        YEARS, RAW, singletons_only=True, seed=SEED, threshold_weeks=THRESHOLD,
+        confirm_log=ROOT / "reports" / "format_confirmation.json",
+    )
     dataset.save_processed(bundle, OUT)
+    splits.save_splits(bundle["split"], ROOT / "data" / "processed" / "splits.parquet")
 
     X, y, split, meta = bundle["X"], bundle["y"], bundle["split"], bundle["meta"]
     print(f"assembled: rows={X.height:,} features={X.width} years={YEARS}")
@@ -64,14 +74,14 @@ def main() -> None:
 
     race = meta["mother_race_ethnicity"].to_numpy()[ho]
     print("\nrace-stratified (HistGBM, held-out; AUC-ROC is base-rate invariant):")
-    for grp in ["NH White", "NH Black", "Hispanic", "NH Asian", "NH AIAN", "NH NHOPI", "NH Multiracial"]:
+    for grp in RACE_GROUPS:
         gm = race == grp
         pos = int(yho[gm].sum())
-        if gm.sum() < 50 or pos < 10 or len(np.unique(yho[gm])) < 2:
+        if gm.sum() < SUPPRESS_FLOOR or pos < 10 or len(np.unique(yho[gm])) < 2:
             print(f"  {grp:<15} n={gm.sum():>7,}  pos={pos:>5}  suppressed (cell too small)")
             continue
         auc = roc_auc_score(yho[gm], p_gb[gm])
-        tag = "" if pos >= 1000 else "  (wide CI, caution)"
+        tag = "" if pos >= FULL_CI_FLOOR else "  (wide CI, caution)"
         print(f"  {grp:<15} n={gm.sum():>7,}  pos={pos:>5}  rate={yho[gm].mean():.3f}  AUC-ROC={auc:.3f}{tag}")
 
     print(f"\nprocessed dataset saved to {OUT}")

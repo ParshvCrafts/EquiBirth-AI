@@ -22,11 +22,13 @@ from sklearn.preprocessing import StandardScaler
 
 from equibirth.features import build, leakage
 from equibirth.ingest import load
+from equibirth.utils.config import load_config
 from equibirth.utils.seeds import set_seeds
 
 ROOT = Path(__file__).resolve().parents[1]
 CSV = ROOT / "data" / "raw" / "natality2024_spread.csv"
-SEED = 42
+_CFG = load_config(ROOT / "config.yaml")
+SEED = _CFG.get("project.random_seed")
 
 
 def main() -> None:

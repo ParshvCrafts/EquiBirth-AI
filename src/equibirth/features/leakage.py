@@ -69,9 +69,16 @@ def _target(df: pl.DataFrame, target: str) -> tuple[pl.DataFrame, np.ndarray]:
 
 
 def excluded_vars_detector_auc(df: pl.DataFrame, target: str = "preterm") -> float:
-    """AUC of a classifier trained on the leakage-detector variables alone."""
+    """AUC of a classifier trained on the leakage-detector variables alone.
+
+    Returns 0.5 (no discriminability, hence no detectable leak) when none of the leakage-detector
+    columns are present, e.g. when called on an already-cleaned feature matrix rather than the raw
+    ingested frame.
+    """
     valid, y = _target(df, target)
     cols = sorted(schema.LEAKAGE_DETECTOR_VARS)
+    if not any(c in valid.columns for c in cols):
+        return 0.5
     X = _matrix(valid, cols)
     return _fit_auc(X, y)
 

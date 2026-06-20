@@ -56,14 +56,20 @@ COLUMN_MAP: dict[str, str] = {
 # Recorded at or after delivery, or given because preterm was anticipated. These feed the FR6.1
 # excluded-vars detector: a classifier on these alone must not exceed the leakage gate.
 LEAKAGE_DETECTOR_VARS: frozenset[str] = frozenset({
-    # newborn measurements / outcomes
+    # newborn measurements / outcomes (post-delivery)
     "dbwt", "bwtr12", "bwtr4", "apgar5", "apgar5r", "apgar10", "apgar10r",
+    # abnormal conditions of the newborn, incl. NICU admission (post-delivery, confirmed in real file)
+    "ab_nicu", "ab_aven1", "ab_aven6", "ab_anti", "ab_seiz", "ab_surf",
+    # congenital anomalies (recorded at delivery; some cause iatrogenic preterm)
+    "ca_anen", "ca_mnsb", "ca_cchd", "ca_cdh", "ca_omph", "ca_gast", "ca_limb",
+    "ca_cleft", "ca_clpal", "ca_down", "ca_disor", "ca_hypo",
     # labor / delivery interventions (ld_ster = single highest-risk leak)
     "ld_ster", "ld_antb", "ld_indl", "ld_augm", "ld_chor", "ld_anes",
-    # intrapartum infection / treatment
+    # intrapartum infection / treatment (noted during labor)
+    "ip_gon", "ip_syph", "ip_chlam", "ip_hepb", "ip_hepc", "no_infec",
     "rf_inftr", "rf_fedrg", "rf_artec",
-    # delivery method / attendant / facility
-    "me_rout", "rdmeth_rec", "dmeth_rec", "attend", "bfacil", "bfacil3",
+    # delivery method / presentation / attendant / facility
+    "me_rout", "me_pres", "me_trial", "rdmeth_rec", "dmeth_rec", "attend", "bfacil", "bfacil3",
     # care-intensity entangled with gestation length
     "previs", "previs_rec",
 })
@@ -76,11 +82,24 @@ STRUCTURAL_EXCLUSION_VARS: frozenset[str] = frozenset({
     "gestrec10", "gestrec3", "oegest_r10", "oegest_r3", "obgest_flg",  # gestation recodes/flags
 })
 
-# Kept in the primary model only with an associational caveat and a univariate leakage gate.
+# Clinical maternal-age brackets (single source of truth; the relationship with preterm is
+# U-shaped). build.py derives integer codes and eda.py derives string labels from these breaks.
+AGE_BRACKET_BREAKS: tuple[int, ...] = (20, 25, 30, 35, 40)
+
+# Iatrogenically outcome-entangled: pregnancy conditions that frequently CAUSE preterm delivery via
+# induction (the delivery is preterm because of the condition). Independent review (2026-06-18) showed
+# their univariate AUC is low (0.51-0.56) so the inflation is small, but the mechanism is reverse
+# causal. They are EXCLUDED from the primary pre-diagnosis model and kept only for the post-hoc
+# disparity analysis on the raw frame. See DECISION_LOG D26.
+IATROGENIC_ENTANGLED_VARS: frozenset[str] = frozenset({
+    "rf_gdiab",   # gestational diabetes (dx ~24-28 wks)
+    "rf_ghype",   # pregnancy-associated (gestational) hypertension
+    "rf_ehype",   # eclampsia: third-trimester emergency, common cause of iatrogenic preterm
+})
+
+# Kept in the primary model only with an associational caveat and a univariate leakage gate. These are
+# weakly predictive alone (univariate AUC ~0.51) and not reverse-causal at delivery.
 TIMING_CONDITIONAL_VARS: frozenset[str] = frozenset({
-    "rf_gdiab",   # gestational diabetes: dx ~24-28 wks; excluded from extreme/very models + composite
-    "rf_ghype",   # pregnancy-associated hypertension
-    "rf_ehype",   # eclampsia: third-trimester emergency, often causes iatrogenic preterm
     "precare",    # month care began -> recoded to binary first-trimester, univariate-gated
     "wic",        # enrollment window shortened by early delivery
 })
@@ -102,8 +121,8 @@ SENTINEL_MAP: dict[str, list] = {
     "previs": [99],               # valid 0-98
     "cig_0": [99],                # valid 0-98
     "bmi": [99.9],                # valid ~13-69.9
-    "mrace6": [],                 # imputed, no unknown
-    "mracehisp": [],
+    "mrace6": [],                 # imputed, no unknown code
+    "mracehisp": [],              # code 8 (unknown origin) handled by map_race_ethnicity, not here
     "mager": [],                  # always present, valid 12-50
     "dplural": [],                # valid 1-5 (5 must survive)
     # Y/N/U coded flags: 'U' (and blank) are unknown -> null. Handled as strings.
@@ -127,6 +146,7 @@ def needed_raw_columns() -> list[str]:
         | LEAKAGE_DETECTOR_VARS
         | STRUCTURAL_EXCLUSION_VARS
         | TIMING_CONDITIONAL_VARS
+        | IATROGENIC_ENTANGLED_VARS   # retained for post-hoc disparity analysis, not as features
         | extra
     )
     return sorted(cols)

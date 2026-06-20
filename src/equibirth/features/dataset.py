@@ -14,24 +14,41 @@ import polars as pl
 
 from equibirth.features import splits
 from equibirth.features.build import build_modeling_frame
+from equibirth.ingest import confirm
 from equibirth.ingest.load import load_natality_csv
 from equibirth.utils.io import ensure_dir
 
 
-def load_year_clean(year: int, raw_dir: str | Path, *, singletons_only: bool = True) -> pl.DataFrame:
-    """Load one year's spread-sample CSV as a clean frame tagged with ``birth_year``."""
+def load_year_clean(
+    year: int, raw_dir: str | Path, *, singletons_only: bool = True,
+    threshold_weeks: int = 37, confirm_log: str | Path | None = None,
+) -> pl.DataFrame:
+    """Load one year's spread-sample CSV as a clean frame tagged with ``birth_year``.
+
+    Runs the FR1.1 column-confirmation gate (raises if a required column is missing) and, when
+    ``confirm_log`` is given, writes a machine record of the confirmation.
+    """
     path = Path(raw_dir) / f"natality{year}_spread.csv"
     if not path.is_file():
         raise FileNotFoundError(f"Missing spread sample for {year}: {path}")
-    df = load_natality_csv(path, singletons_only=singletons_only)
+    header = pl.read_csv(path, n_rows=1).columns
+    record = confirm.confirm_format(year, header)
+    if confirm_log is not None:
+        confirm.log_format_confirmation(record, confirm_log)
+    df = load_natality_csv(path, singletons_only=singletons_only, threshold_weeks=threshold_weeks)
     return df.with_columns(pl.lit(year).alias("birth_year"))
 
 
 def assemble(
-    years: list[int], raw_dir: str | Path, *, singletons_only: bool = True, seed: int = 42
+    years: list[int], raw_dir: str | Path, *, singletons_only: bool = True, seed: int = 42,
+    threshold_weeks: int = 37, confirm_log: str | Path | None = None,
 ) -> dict:
     """Build the combined features, target, meta, and split labels for the given years."""
-    frames = [load_year_clean(y, raw_dir, singletons_only=singletons_only) for y in years]
+    frames = [
+        load_year_clean(y, raw_dir, singletons_only=singletons_only,
+                        threshold_weeks=threshold_weeks, confirm_log=confirm_log)
+        for y in years
+    ]
     combined = pl.concat(frames, how="diagonal_relaxed")
 
     X, y, components = build_modeling_frame(combined)

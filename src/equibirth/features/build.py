@@ -20,8 +20,11 @@ from equibirth.ingest import schema
 
 # Raw Y/N flag columns that are legitimate pre-pregnancy predictors.
 _YN_LEGIT = ["rf_pdiab", "rf_phype", "rf_ppterm", "rf_cesar"]
-# Timing-conditional Y/N flags (included with associational caveat; gate-checked elsewhere).
-_YN_TIMING = ["rf_gdiab", "rf_ghype", "rf_ehype", "wic"]
+# Timing-conditional Y/N flags kept with an associational caveat. Eclampsia and gestational
+# hypertension/diabetes are NOT here: they are iatrogenically outcome-entangled (they cause preterm
+# via induction) and are excluded from the primary model, kept only for post-hoc disparity analysis
+# on the raw frame (schema.IATROGENIC_ENTANGLED_VARS; DECISION_LOG D26).
+_YN_TIMING = ["wic"]
 
 
 def _yn_to_int(col: str) -> pl.Expr:
@@ -64,21 +67,21 @@ def build_modeling_frame(
     # medical-risk composite: enumerated, no leakage member (RF_GDIAB intentionally absent)
     comp_members = [c for c in schema.MEDICAL_RISK_COMPOSITE_COMPONENTS if c in df.columns]
     if comp_members:
+        # Note: sum_horizontal treats a null (unrecorded 'U') component as 0, so the count is a
+        # lower bound when some flags are missing. Acceptable here because 'U' is rare (<0.2%) and a
+        # tree model can use the separate flags; revisit if missingness rises.
         exprs.append(
             pl.sum_horizontal([_yn_to_int(c) for c in comp_members]).alias("medical_risk_count")
         )
         components["medical_risk_count"] = tuple(comp_members)
 
-    # age bracket (U-shaped relationship; keep alongside raw age)
+    # age bracket (U-shaped relationship; keep alongside raw age). Breaks are the single source of
+    # truth in schema.AGE_BRACKET_BREAKS so build and eda cannot drift.
     if "mager" in df.columns:
-        exprs.append(
-            pl.when(pl.col("mager") < 20).then(0)
-            .when(pl.col("mager") < 25).then(1)
-            .when(pl.col("mager") < 30).then(2)
-            .when(pl.col("mager") < 35).then(3)
-            .when(pl.col("mager") < 40).then(4)
-            .otherwise(5).cast(pl.Int8).alias("age_bracket")
-        )
+        expr = pl.when(pl.col("mager") < schema.AGE_BRACKET_BREAKS[0]).then(0)
+        for i, brk in enumerate(schema.AGE_BRACKET_BREAKS[1:], start=1):
+            expr = expr.when(pl.col("mager") < brk).then(i)
+        exprs.append(expr.otherwise(len(schema.AGE_BRACKET_BREAKS)).cast(pl.Int8).alias("age_bracket"))
         components["age_bracket"] = ("mager",)
 
     # --- timing-conditional (optional) ---

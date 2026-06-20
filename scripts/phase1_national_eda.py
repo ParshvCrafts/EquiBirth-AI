@@ -15,10 +15,12 @@ import polars as pl
 
 from equibirth.features import leakage
 from equibirth.ingest import download, to_parquet
+from equibirth.utils.config import load_config
 from equibirth.viz import eda
 from equibirth.viz.eda import EDUCATION_LABELS, PAYMENT_LABELS
 
 ROOT = Path(__file__).resolve().parents[1]
+CFG = load_config(ROOT / "config.yaml")
 YEAR = 2024
 # Representative "spread sample": 10 chunks at even byte offsets across the full 2.23 GB CSV. The
 # sorted head slice is biased; this spread sample reproduces the published national rate (validated
@@ -26,7 +28,7 @@ YEAR = 2024
 CSV = ROOT / "data" / "raw" / f"natality{YEAR}_spread.csv"
 PARQUET = ROOT / "data" / "interim" / f"natality_{YEAR}_spread.parquet"
 FIG = ROOT / "reports" / "figures" / "national_2024"
-BAND = (0.095, 0.115)
+BAND = tuple(CFG.get("data.preterm_rate_sanity_band"))
 
 
 def main() -> None:
