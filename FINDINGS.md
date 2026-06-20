@@ -11,8 +11,8 @@ produced it. Statistics carried from `plan.md` are scaffolding, not findings.
 1. How well can preterm birth be predicted from birth-record features, and what is the realistic ceiling? (status: answered at single-year level, F5: AUC-ROC ~0.67; multi-year confirmation pending)
 2. Which features are strongest predictors, and do they differ across racial/ethnic groups? (status: open)
 3. Do models perform equitably across race and SES proxies (education, payment source, WIC) on equal opportunity, calibration, disparate impact? (status: open)
-4. How much of the racial gap is associated with measured SES/access vs unexplained after adjustment? (status: open)
-5. What actionable, policy-relevant levers does the analysis point to (stated with causal humility)? (status: open)
+4. How much of the racial gap is associated with measured SES/access vs unexplained after adjustment? (status: answered, F11: ~43% explained, ~57% unexplained lower bound)
+5. What actionable, policy-relevant levers does the analysis point to (stated with causal humility)? (status: partial, F11: measured SES/access closes <half the gap; majority is structural)
 6. Is individual-level prediction from administrative birth records even adequate for clinical use, or do these data support population-level equity diagnosis only? (status: open, added from literature)
 
 Note: "income" is never used; birth certificates have no income field. Use "SES proxy" (D15).
@@ -126,6 +126,27 @@ later comparison only with a "post-hoc (date)" label.
   that is desirable is a value judgment, examined with threshold optimization and the disparate-treatment
   vs disparate-impact tradeoff in Phase 7. This is one model at one operating point; not a final claim.
   Source: scripts/phase4_boosting_fairness.py; reports/phase4_boosting_fairness.md.
+
+- [2026-06-19] F11 (Phase 7, HEADLINE POLICY FINDING, answers RQ4 and RQ5): g-computation
+  decomposition of the Black-White singleton preterm gap. Raw gap (NH Black minus NH White) = 5.1
+  percentage points. After adjusting for measured covariates (maternal age, education, payment source,
+  WIC, BMI, prior history, medical-risk composite), 2.9 points remain. So about 43% of the gap is
+  statistically associated with measured socioeconomic and health factors, and about 57% is
+  unexplained. CRITICAL CAVEAT: the adjusting covariates (education, insurance/payment, WIC) are
+  themselves products of structural racism, so the explained share is inflated and the 57% unexplained
+  residual is a LOWER bound on the structural contribution. This is association consistent with
+  structural factors, not proof of a specific mechanism. Policy reading: targeting only the measured
+  SES/access factors would close less than half of the gap; the majority points to structural drivers
+  not captured on the birth certificate.
+  MITIGATION (RQ3 follow-up): post-processing equal-opportunity thresholds reduce disparate impact
+  substantially (NH Black positive-flag ratio 2.69 -> 1.11, NH AIAN 1.96 -> 1.20, NH NHOPI 1.72 ->
+  1.05) by using higher thresholds for higher-risk groups. This equalizes opportunity but is disparate
+  TREATMENT (race-specific decision rules), in tension with disparate-impact law; presented as a
+  tradeoff, not a recommendation.
+  SHAP: global top predictors are prior live births, the medical-risk composite, BMI, maternal age,
+  prior preterm birth, and marital status, all legitimate pre-delivery features; no leakage feature
+  dominates, supporting the integrity of the primary model. Source: scripts/phase7_responsible_ai.py;
+  reports/model_card.md; reports/datasheet.md.
 
 ## Open questions raised during work
 
