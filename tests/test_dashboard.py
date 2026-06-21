@@ -57,6 +57,24 @@ def test_rate_by_race_is_in_percent_not_fraction():
     assert max(xvals) == pytest.approx(12.86, abs=0.01)
 
 
+def test_eda_aggregates_embedded_for_deployment():
+    # Deployment guarantee: the committed bundle must carry the precomputed EDA block, so the cloud app
+    # (which has no access to the gitignored parquet) still renders the exploration sections.
+    import json
+
+    bundle = json.loads((ROOT / "reports" / "dashboard_data.json").read_text())
+    assert "eda" in bundle, "dashboard_data.json missing 'eda' block; run scripts/build_dashboard_data.py"
+    eda = bundle["eda"]
+    for key in ("rate_by_race", "by_year", "prior_preterm", "medical_risk", "corr", "age_hist",
+                "edu_race"):
+        assert key in eda and eda[key], f"eda block missing/empty: {key}"
+    # rates are stored in percent, not fractions
+    assert max(r["rate"] for r in eda["rate_by_race"]) > 5
+
+
+ROOT = APP.parents[3]
+
+
 def test_no_individual_risk_calculator_or_race_threshold():
     # Guardrail: the page must not offer person-level inputs or race-specific decision controls.
     src = APP.read_text(encoding="utf-8").lower()

@@ -50,13 +50,27 @@ def load_bundle() -> dict:
     return json.loads(BUNDLE.read_text())
 
 
+def _restore_eda(e: dict) -> dict:
+    """Rehydrate JSON-stored EDA aggregates into the shapes the chart functions expect."""
+    e = dict(e)
+    e["age_hist"] = (np.array(e["age_hist"]["counts"]), np.array(e["age_hist"]["edges"]))
+    e["bmi_hist"] = (np.array(e["bmi_hist"]["counts"]), np.array(e["bmi_hist"]["edges"]))
+    e["edu_dist"] = {int(k): v for k, v in e["edu_dist"].items()}
+    e["corr"] = {k: float(v) for k, v in e["corr"].items()}
+    return e
+
+
 @st.cache_data
 def load_eda() -> dict:
-    """Compute the EDA aggregates once from the real parquet (small results are cached, not the frame).
+    """Return the EDA aggregates.
 
-    Falls back to {} if the gitignored parquet is absent (clone without data); the page then renders the
-    verified-bundle sections only.
+    On a deployment (Streamlit Cloud) the gitignored parquet is absent, so we prefer the precomputed
+    'eda' block committed inside reports/dashboard_data.json. We fall back to computing live from the
+    parquet when it is present (local development), and to {} only if neither exists.
     """
+    bundle = load_bundle()
+    if "eda" in bundle:
+        return _restore_eda(bundle["eda"])
     if not PARQUET.exists():
         return {}
     df = pd.read_parquet(PARQUET, columns=[

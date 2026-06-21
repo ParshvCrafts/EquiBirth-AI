@@ -1084,5 +1084,602 @@
     "unexplained_share_primary": 0.67,
     "disparate_impact_black": 2.86,
     "source": "FINDINGS F9-F11; reports/phase4_boosting_fairness.md, model_card.md"
+  },
+  "eda": {
+    "n_rows": 1986314,
+    "n_cols": 108,
+    "overall_rate": 8.92146846890415,
+    "n_preterm": 177099,
+    "n_missing_target": 1226,
+    "rate_by_race": [
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "rate": 8.722568291490617,
+        "n": 492997
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "rate": 11.858974358974358,
+        "n": 21216
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "rate": 8.048506279487649,
+        "n": 104069
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "rate": 12.858156468968765,
+        "n": 305837
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "rate": 9.12899032211469,
+        "n": 48461
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "rate": 10.496613995485328,
+        "n": 7088
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "rate": 7.787963404482304,
+        "n": 989848
+      }
+    ],
+    "by_year": [
+      {
+        "birth_year": 2019,
+        "rate": 8.8205081767271,
+        "n": 353381
+      },
+      {
+        "birth_year": 2020,
+        "rate": 8.774220475061124,
+        "n": 354607
+      },
+      {
+        "birth_year": 2021,
+        "rate": 8.948883257173625,
+        "n": 354737
+      },
+      {
+        "birth_year": 2022,
+        "rate": 8.955324909747292,
+        "n": 354560
+      },
+      {
+        "birth_year": 2023,
+        "rate": 9.099784991716895,
+        "n": 283710
+      },
+      {
+        "birth_year": 2024,
+        "rate": 8.976285934535522,
+        "n": 284093
+      }
+    ],
+    "prior_preterm": [
+      {
+        "rf_ppterm": 0.0,
+        "rate": 8.225222572261123,
+        "n": 1911851
+      },
+      {
+        "rf_ppterm": 1.0,
+        "rate": 27.382548460979834,
+        "n": 71604
+      }
+    ],
+    "medical_risk": [
+      {
+        "medical_risk_count": 0,
+        "rate": 7.5954631833326065,
+        "n": 1584459
+      },
+      {
+        "medical_risk_count": 1,
+        "rate": 12.238964532234048,
+        "n": 353927
+      },
+      {
+        "medical_risk_count": 2,
+        "rate": 26.891015745600495,
+        "n": 42107
+      },
+      {
+        "medical_risk_count": 3,
+        "rate": 44.15954415954416,
+        "n": 4212
+      },
+      {
+        "medical_risk_count": 4,
+        "rate": 65.79634464751958,
+        "n": 383
+      }
+    ],
+    "smoking": {
+      "Non-smoker": 8.690579021584929,
+      "Smoker": 12.828267326285761
+    },
+    "corr": {
+      "married": -0.050343643113624256,
+      "meduc": -0.04697014024259756,
+      "first_trimester_care": -0.014557841323872453,
+      "wic": 0.01826825395734596,
+      "mager": 0.018720663302182312,
+      "priordead": 0.023006033501257336,
+      "cig_0": 0.02715836227901477,
+      "priorlive": 0.030358720468839587,
+      "rf_cesar": 0.03554035260507432,
+      "bmi": 0.042481933713105324,
+      "rf_pdiab": 0.06938089506831914,
+      "rf_phype": 0.08064530088269631,
+      "medical_risk_count": 0.11778026975194648,
+      "rf_ppterm": 0.12539615802621693
+    },
+    "age_hist": {
+      "counts": [
+        37,
+        195,
+        842,
+        2823,
+        6505,
+        12810,
+        24443,
+        42723,
+        56157,
+        65825,
+        76009,
+        84288,
+        91999,
+        99973,
+        107860,
+        114652,
+        121412,
+        125573,
+        126281,
+        124698,
+        118693,
+        109711,
+        99269,
+        87480,
+        73003,
+        59238,
+        46751,
+        35740,
+        26199,
+        17628,
+        11364,
+        6623,
+        3615,
+        1982,
+        1018,
+        599,
+        332,
+        738
+      ],
+      "edges": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50
+      ]
+    },
+    "bmi_hist": {
+      "counts": [
+        482,
+        3368,
+        15482,
+        47212,
+        111895,
+        161844,
+        192146,
+        203148,
+        208301,
+        132957,
+        154899,
+        125044,
+        106186,
+        99265,
+        72074,
+        60705,
+        51670,
+        43125,
+        34251,
+        26631,
+        21378,
+        16977,
+        14444,
+        9484,
+        7581,
+        5692,
+        4185,
+        2847,
+        2431,
+        1572,
+        1327,
+        980,
+        665,
+        522,
+        412,
+        202,
+        193,
+        153,
+        66,
+        53
+      ],
+      "edges": [
+        13.0,
+        14.422500038146973,
+        15.845000076293946,
+        17.267500114440917,
+        18.690000152587892,
+        20.112500190734863,
+        21.535000228881835,
+        22.957500267028806,
+        24.38000030517578,
+        25.802500343322755,
+        27.225000381469727,
+        28.647500419616698,
+        30.07000045776367,
+        31.492500495910644,
+        32.91500053405761,
+        34.33750057220459,
+        35.76000061035156,
+        37.18250064849853,
+        38.60500068664551,
+        40.027500724792475,
+        41.45000076293945,
+        42.872500801086424,
+        44.295000839233396,
+        45.71750087738037,
+        47.14000091552734,
+        48.562500953674316,
+        49.98500099182129,
+        51.40750102996826,
+        52.83000106811523,
+        54.2525011062622,
+        55.67500114440918,
+        57.09750118255615,
+        58.52000122070312,
+        59.94250125885009,
+        61.365001296997065,
+        62.78750133514404,
+        64.21000137329102,
+        65.63250141143799,
+        67.05500144958495,
+        68.47750148773193,
+        69.9000015258789
+      ]
+    },
+    "edu_dist": {
+      "1": 59433,
+      "2": 169521,
+      "3": 553423,
+      "4": 366527,
+      "5": 163707,
+      "6": 402195,
+      "7": 182526,
+      "8": 55464
+    },
+    "edu_race": [
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 1,
+        "rate": 9.49617446520585
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 2,
+        "rate": 9.747547525356094
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 3,
+        "rate": 8.834155138428725
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 4,
+        "rate": 8.579713316555422
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 5,
+        "rate": 8.582155217926909
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 6,
+        "rate": 7.1874835008183595
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 7,
+        "rate": 7.5174532253560455
+      },
+      {
+        "mother_race_ethnicity": "Hispanic",
+        "meduc": 8,
+        "rate": 7.150153217568948
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 1,
+        "rate": 12.807881773399016
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 2,
+        "rate": 13.934863854778431
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 3,
+        "rate": 11.732662895453592
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 4,
+        "rate": 10.884936790229268
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 5,
+        "rate": 11.811023622047244
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 6,
+        "rate": 10.0
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 7,
+        "rate": 6.430868167202572
+      },
+      {
+        "mother_race_ethnicity": "NH AIAN",
+        "meduc": 8,
+        "rate": 11.627906976744185
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 1,
+        "rate": 9.045226130653267
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 2,
+        "rate": 9.194583036350677
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 3,
+        "rate": 9.117461319861068
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 4,
+        "rate": 9.887299933705844
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 5,
+        "rate": 9.086785606289688
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 6,
+        "rate": 7.8305056507372335
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 7,
+        "rate": 6.900416984262208
+      },
+      {
+        "mother_race_ethnicity": "NH Asian",
+        "meduc": 8,
+        "rate": 6.857802982566688
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 1,
+        "rate": 11.222063718497385
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 2,
+        "rate": 14.857300174359917
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 3,
+        "rate": 13.374832313581782
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 4,
+        "rate": 12.69489672631034
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 5,
+        "rate": 12.469779870212495
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 6,
+        "rate": 10.398794699135996
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 7,
+        "rate": 11.134242159693775
+      },
+      {
+        "mother_race_ethnicity": "NH Black",
+        "meduc": 8,
+        "rate": 11.135577225542624
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 1,
+        "rate": 9.074074074074074
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 2,
+        "rate": 11.590959946296712
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 3,
+        "rate": 10.082110647462647
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 4,
+        "rate": 8.892381503846472
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 5,
+        "rate": 9.563462023719405
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 6,
+        "rate": 7.169858870967742
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 7,
+        "rate": 7.2074983839689715
+      },
+      {
+        "mother_race_ethnicity": "NH Multiracial",
+        "meduc": 8,
+        "rate": 6.001846722068329
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 1,
+        "rate": 13.636363636363635
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 2,
+        "rate": 12.571428571428573
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 3,
+        "rate": 9.798617373008717
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 4,
+        "rate": 10.268780151619572
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 5,
+        "rate": 12.215320910973086
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 6,
+        "rate": 7.760532150776053
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 7,
+        "rate": 10.743801652892563
+      },
+      {
+        "mother_race_ethnicity": "NH NHOPI",
+        "meduc": 8,
+        "rate": 7.142857142857142
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 1,
+        "rate": 7.52673142777273
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 2,
+        "rate": 10.609784194762307
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 3,
+        "rate": 9.10255080645525
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 4,
+        "rate": 8.481438667023525
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 5,
+        "rate": 8.14897427373433
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 6,
+        "rate": 6.307869718243728
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 7,
+        "rate": 6.428044340288196
+      },
+      {
+        "mother_race_ethnicity": "NH White",
+        "meduc": 8,
+        "rate": 6.37277733636538
+      }
+    ]
   }
 }

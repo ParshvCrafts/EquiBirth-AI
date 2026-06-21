@@ -29,8 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NBDIR = ROOT / "notebooks"
 
 AUTHOR = ("\n\n---\n*Author: **Parshv Patel** &nbsp;|&nbsp; "
-          "[LinkedIn](https://www.linkedin.com/in/parshv-patel-65a90326b/)*  \n"
-          "*EquiBirth AI, an educational and research demonstration. Not a clinical tool.*")
+          "[LinkedIn](https://www.linkedin.com/in/parshv-patel-65a90326b/)*  \n")
 
 NOTEBOOKS = [
     ("00", "overview", "Overview and the Problem"),
@@ -164,9 +163,47 @@ def title_block(num: str, title: str, lead: str) -> nbf.NotebookNode:
     return md(f"# {num}. {title}\n\n{prevnext(num)}\n\n{lead}")
 
 
+def setup_cells() -> list:
+    """Split the setup into short, documented chunks so no single cell is a wall of code.
+
+    Rather than maintain the chunks separately (and risk drift), we slice the one SETUP string at known
+    section boundaries and put a short markdown explanation above each piece.
+    """
+    s = SETUP
+    imports = s[:s.index("DATA = Path")].rstrip()
+    load = s[s.index("DATA = Path"):s.index("PALETTE = {")].rstrip()
+    palette = s[s.index("PALETTE = {"):s.index("plt.rcParams")].rstrip()
+    style_ = s[s.index("plt.rcParams"):s.index("pio.renderers")].rstrip()
+    plotly_helper = s[s.index("pio.renderers"):s.index("def rate_by")].rstrip()
+    rate_helper = s[s.index("def rate_by"):].rstrip()
+    return [
+        md("### Setup\n\nA short, documented setup so the rest of the notebook reads cleanly. First the "
+           "imports and display options. `scipy` is here because we run real hypothesis tests later, and "
+           "we fix a random seed so every `df.sample()` below is reproducible."),
+        code(imports),
+        md("Load the processed table once. The full matrix has 108 columns, but most are one-hot dummies "
+           "(race, race x education, payment), so we keep a readable `CORE` slice of the human-meaningful "
+           "fields for exploration, plus the published national birth totals we will validate against."),
+        code(load),
+        md("A colorblind-safe palette (the Okabe-Ito set), reused on every figure so the series looks "
+           "like one piece. We give the four largest race groups distinct colors and leave the rest grey "
+           "to keep attention where the data are most reliable."),
+        code(palette),
+        md("Matplotlib house style, plus a tiny `style()` helper so every static figure gets a "
+           "takeaway-as-title and labelled axes without repeating boilerplate."),
+        code(style_),
+        md("Marquee charts also get an interactive Plotly companion, so `ptmpl()` gives those figures the "
+           "same dark-text, low-clutter house style."),
+        code(plotly_helper),
+        md("Finally, the one helper we lean on most: `rate_by()` returns the preterm rate and count for "
+           "any grouping column. It is the workhorse of the entire EDA, so it is worth reading once."),
+        code(rate_helper),
+    ]
+
+
 def opener(num: str, title: str, lead: str, toc: list) -> list:
-    """Standard top of a notebook: title, contents (within-notebook anchors), setup, df.sample()."""
-    return [title_block(num, title, lead), md(contents(toc)), code(SETUP),
+    """Standard top of a notebook: title, contents (within-notebook anchors), chunked setup, df.sample()."""
+    return [title_block(num, title, lead), md(contents(toc)), *setup_cells(),
             md(SAMPLE_MD), code(SAMPLE_CODE)]
 
 
@@ -203,8 +240,7 @@ def nb_00():
             "print(f'Race/ethnicity groups   : {df.mother_race_ethnicity.nunique(dropna=True)}')"),
         md("Nearly two million births, an 8.9% preterm rate (about 1 in 11), and a handful of demographic "
            "and clinical fields per mother. A crucial honesty note before we go further: this is a "
-           "validated representative sample of the national files, not the full census, and it is not the "
-           "18 million rows the original project sketch imagined. [Notebook 01](01_data.ipynb) audits "
+           "validated representative sample of the national files, not the full census. [Notebook 01](01_data.ipynb) audits "
            "exactly what we have and why it is enough."),
         md(anchor("traps", "The two traps this project avoids") + "\n\n"
            "Most of the engineering discipline here exists to dodge two ways of fooling yourself with "
@@ -420,21 +456,34 @@ def nb_02():
         code("df[['mager','meduc','bmi','cig_0','priorlive','medical_risk_count']].describe().round(2).T[['mean','std','min','50%','max']]"),
         md("Two things jump out of the `max` column immediately. `bmi` maxes at 99.9 and `cig_0` at 98. "
            "Those are not real measurements; they are NCHS 'not stated' sentinel codes masquerading as "
-           "numbers. I will deal with them in the next section before they poison a single chart. The "
-           "distributions of the genuine values:"),
+           "numbers. I will deal with them in the next section before they poison a single chart. For now, "
+           "let me look at each genuine distribution on its own, one chart at a time."),
+        md("**Maternal age.** I expect a roughly bell-shaped curve centered in the late twenties, with "
+           "tails of teen and older mothers who carry different risk profiles."),
         code(
-            "fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))\n"
-            "axes[0].hist(df['mager'].dropna(), bins=range(12, 51), color=PALETTE['blue'])\n"
-            "style(axes[0], 'Maternal age', 'Age (years)', 'Births')\n"
-            "axes[1].hist(df['bmi'][df['bmi'] < 70].dropna(), bins=40, color=PALETTE['green'])\n"
-            "style(axes[1], 'Pre-pregnancy BMI (sentinels removed)', 'BMI', 'Births')\n"
-            "ed = df['meduc'].dropna().astype(int).value_counts().sort_index()\n"
-            "axes[2].bar([EDU[i] for i in ed.index], ed.values, color=PALETTE['purple'])\n"
-            "style(axes[2], 'Maternal education', '', 'Births'); axes[2].tick_params(axis='x', rotation=40)\n"
+            "fig, ax = plt.subplots(figsize=(7.5, 3.6))\n"
+            "ax.hist(df['mager'].dropna(), bins=range(12, 51), color=PALETTE['blue'])\n"
+            "style(ax, 'Maternal age is centered near 29', 'Age (years)', 'Births')\n"
             "plt.tight_layout(); plt.show()"),
-        md("Age is roughly bell-shaped, centered near 29. BMI is right-skewed with a real obesity tail. "
-           "Education piles up at high-school-graduate and bachelor levels. Nothing preterm-specific yet; "
-           "this is just the cast of characters."),
+        md("**Pre-pregnancy BMI.** Here I deliberately filter out the values above 70, because the 99.9 "
+           "sentinel would otherwise stretch the axis and hide the real shape. What remains should be "
+           "right-skewed with a genuine obesity tail."),
+        code(
+            "fig, ax = plt.subplots(figsize=(7.5, 3.6))\n"
+            "ax.hist(df['bmi'][df['bmi'] < 70].dropna(), bins=40, color=PALETTE['green'])\n"
+            "style(ax, 'Pre-pregnancy BMI is right-skewed (sentinels removed)', 'BMI', 'Births')\n"
+            "plt.tight_layout(); plt.show()"),
+        md("**Maternal education.** A simple count by level, using the NCHS education codes mapped to "
+           "readable labels. I expect mass at high-school-graduate and bachelor levels."),
+        code(
+            "ed = df['meduc'].dropna().astype(int).value_counts().sort_index()\n"
+            "fig, ax = plt.subplots(figsize=(8.5, 3.6))\n"
+            "ax.bar([EDU[i] for i in ed.index], ed.values, color=PALETTE['purple'])\n"
+            "style(ax, 'Education concentrates at HS-grad and bachelor levels', '', 'Births')\n"
+            "ax.tick_params(axis='x', rotation=40); plt.tight_layout(); plt.show()"),
+        md("All three match expectations: age is bell-shaped, BMI is right-skewed with a real obesity "
+           "tail, education piles up where the population does. Nothing preterm-specific yet; this is just "
+           "the cast of characters. Now let me deal with those sentinels properly."),
         md(anchor("outliers", "Hunting sentinels and outliers") + "\n\n"
            "Let me actually quantify the sentinels and the implausible tails rather than eyeball them. A "
            "value being rare is fine; a value being *impossible* is a data-quality flag."),
@@ -452,46 +501,71 @@ def nb_02():
            "them. The discipline is to distinguish a sentinel (drop) from a rare-but-real value (keep), "
            "and to say which I did."),
         md(anchor("predict", "What predicts preterm? (bivariate)") + "\n\n"
-           "Now the question that matters. I compute the preterm rate within levels of each candidate "
-           "predictor and let the gradients speak."),
+           "Now the question that matters. My approach is the same for each candidate predictor: use the "
+           "`rate_by()` helper to compute the preterm rate within each level, then let the gradient speak. "
+           "I take the three I expect to matter most, one at a time."),
+        md("**Prior preterm birth.** Clinically this is the single strongest known risk factor, so it is "
+           "my first check. If our data are sound, a mother with a prior preterm birth should have a much "
+           "higher rate."),
         code(
-            "fig, axes = plt.subplots(1, 3, figsize=(13, 3.9))\n"
             "pp = rate_by(df, 'rf_ppterm')\n"
-            "axes[0].bar(['No prior\\npreterm', 'Prior\\npreterm'], pp['rate'].values, color=[PALETTE['grey'], PALETTE['red']])\n"
-            "for i, v in enumerate(pp['rate'].values): axes[0].text(i, v+0.6, f'{v:.1f}%', ha='center', fontweight='bold')\n"
-            "style(axes[0], 'Prior preterm birth', '', 'Preterm rate (%)')\n"
-            "mr = rate_by(df, 'medical_risk_count')\n"
-            "axes[1].plot(mr.index, mr['rate'].values, marker='o', color=PALETTE['blue'], linewidth=2.4)\n"
-            "for x, y in zip(mr.index, mr['rate'].values): axes[1].text(x, y+1.5, f'{y:.0f}%', ha='center', fontsize=9)\n"
-            "style(axes[1], 'Medical-risk count', 'Number of risk factors', 'Preterm rate (%)')\n"
-            "sm = rate_by(df.assign(smoker=np.where(df.cig_0.between(1,89), 'Smoker', 'Non-smoker')), 'smoker')\n"
-            "axes[2].bar(sm.index, sm['rate'].values, color=[PALETTE['grey'], PALETTE['orange']])\n"
-            "for i, v in enumerate(sm['rate'].values): axes[2].text(i, v+0.4, f'{v:.1f}%', ha='center', fontweight='bold')\n"
-            "style(axes[2], 'Pre-pregnancy smoking', '', 'Preterm rate (%)')\n"
+            "fig, ax = plt.subplots(figsize=(5.5, 3.6))\n"
+            "ax.bar(['No prior\\npreterm', 'Prior\\npreterm'], pp['rate'].values, color=[PALETTE['grey'], PALETTE['red']])\n"
+            "for i, v in enumerate(pp['rate'].values): ax.text(i, v+0.6, f'{v:.1f}%', ha='center', fontweight='bold')\n"
+            "style(ax, 'A prior preterm birth more than triples the rate', '', 'Preterm rate (%)')\n"
             "plt.tight_layout(); plt.show()\n"
-            "print(f\"Prior-preterm risk ratio: {pp.loc[1.0,'rate']/pp.loc[0.0,'rate']:.2f}x\")"),
+            "print(f\"Risk ratio: {pp.loc[1.0,'rate']/pp.loc[0.0,'rate']:.2f}x  ({pp.loc[1.0,'rate']:.1f}% vs {pp.loc[0.0,'rate']:.1f}%)\")"),
+        md("**Medical-risk count.** This is an engineered composite (the sum of the four risk-factor "
+           "flags). A real risk factor should show a *dose-response*: more flags, higher rate. A flat line "
+           "would make me suspect the composite is poorly constructed."),
+        code(
+            "mr = rate_by(df, 'medical_risk_count')\n"
+            "fig, ax = plt.subplots(figsize=(6.5, 3.6))\n"
+            "ax.plot(mr.index, mr['rate'].values, marker='o', color=PALETTE['blue'], linewidth=2.4)\n"
+            "for x, y in zip(mr.index, mr['rate'].values): ax.text(x, y+1.5, f'{y:.0f}%', ha='center', fontsize=9)\n"
+            "style(ax, 'Medical-risk count shows a clean dose-response', 'Number of risk factors', 'Preterm rate (%)')\n"
+            "plt.tight_layout(); plt.show()"),
+        md("**Pre-pregnancy smoking.** A behavioral exposure. I define a smoker as 1 to 89 cigarettes "
+           "per day, deliberately excluding the 98/99 sentinel codes I found earlier so they do not "
+           "contaminate the comparison."),
+        code(
+            "sm = rate_by(df.assign(smoker=np.where(df.cig_0.between(1,89), 'Smoker', 'Non-smoker')), 'smoker')\n"
+            "fig, ax = plt.subplots(figsize=(5.5, 3.6))\n"
+            "ax.bar(sm.index, sm['rate'].values, color=[PALETTE['grey'], PALETTE['orange']])\n"
+            "for i, v in enumerate(sm['rate'].values): ax.text(i, v+0.4, f'{v:.1f}%', ha='center', fontweight='bold')\n"
+            "style(ax, 'Smoking lifts the preterm rate by about four points', '', 'Preterm rate (%)')\n"
+            "plt.tight_layout(); plt.show()"),
         md("**The strongest real signals are clinical.** A prior preterm birth more than triples the rate "
-           "(about 27% versus 8%, a 3.3x risk ratio). The medical-risk count shows a clean dose-response, "
-           "climbing toward 66% at four factors. Smoking lifts the rate by about four points. These are "
-           "the legitimate pre-delivery predictors, and SHAP in [notebook 09](09_shap_decomposition.ipynb) "
-           "confirms the model leans on exactly them."),
+           "(a 3.3x risk ratio), the medical-risk count shows the clean dose-response I hoped for "
+           "(climbing toward 66% at four factors), and smoking adds about four points. These are the "
+           "legitimate pre-delivery predictors, and SHAP in [notebook 09](09_shap_decomposition.ipynb) "
+           "confirms the model leans on exactly them. Hold onto one thing though: even the strongest of "
+           "these is a *group-level* gradient, not a sharp individual separator. That tension returns when "
+           "we look at correlations."),
         md(anchor("disparity", "The racial disparity, and a hypothesis test") + "\n\n"
            "Here is the central equity fact. And here I refuse to eyeball it: a five-point gap could in "
            "principle be sampling noise, so I state a null hypothesis and test it. **H0:** NH Black and "
            "NH White mothers have the same singleton preterm rate. A two-proportion z-test settles it."),
+        md("First, just plot the rates so we can see the ordering."),
         code(
             "rr = rate_by(df, 'mother_race_ethnicity').reindex(RACE_ORDER).dropna().sort_values('rate')\n"
             "fig, ax = plt.subplots()\n"
             "ax.barh(rr.index, rr['rate'].values, color=[RACE_COLOR[r] for r in rr.index])\n"
             "for i, v in enumerate(rr['rate'].values): ax.text(v+0.12, i, f'{v:.1f}%', va='center', fontweight='bold', fontsize=9)\n"
             "style(ax, 'NH Black mothers have the highest singleton preterm rate', 'Preterm rate (%)', '')\n"
-            "ax.grid(axis='y'); ax.set_xlim(0, rr['rate'].max()*1.12); plt.tight_layout(); plt.show()\n\n"
-            "# Two-proportion z-test, NH Black vs NH White.\n"
+            "ax.grid(axis='y'); ax.set_xlim(0, rr['rate'].max()*1.12); plt.tight_layout(); plt.show()"),
+        md("The chart shows a five-point gap between NH Black and NH White mothers. But a difference on a "
+           "sample, however visually striking, could in principle be noise. So I run the test I promised: "
+           "a two-proportion z-test of whether the two rates are equal. I compute it by hand so every step "
+           "is visible (pooled proportion, standard error, z, two-sided p)."),
+        code(
             "d = df.dropna(subset=['preterm'])\n"
-            "b = d[d.mother_race_ethnicity=='NH Black'].preterm; w = d[d.mother_race_ethnicity=='NH White'].preterm\n"
-            "p_pool = (b.sum()+w.sum())/(len(b)+len(w))\n"
-            "se = np.sqrt(p_pool*(1-p_pool)*(1/len(b)+1/len(w)))\n"
-            "z = (b.mean()-w.mean())/se; pval = 2*(1-stats.norm.cdf(abs(z)))\n"
+            "b = d[d.mother_race_ethnicity=='NH Black'].preterm\n"
+            "w = d[d.mother_race_ethnicity=='NH White'].preterm\n"
+            "p_pool = (b.sum() + w.sum()) / (len(b) + len(w))\n"
+            "se = np.sqrt(p_pool * (1 - p_pool) * (1/len(b) + 1/len(w)))\n"
+            "z = (b.mean() - w.mean()) / se\n"
+            "pval = 2 * (1 - stats.norm.cdf(abs(z)))\n"
             "print(f'NH Black {b.mean()*100:.2f}% vs NH White {w.mean()*100:.2f}%  (gap {(b.mean()-w.mean())*100:.2f} pp)')\n"
             "print(f'Two-proportion z = {z:.1f}, p = {pval:.1e}  =>  reject H0 overwhelmingly')"),
         md("The z-statistic is about **86**, with a p-value indistinguishable from zero. The gap is not "
@@ -503,16 +577,24 @@ def nb_02():
            "My first instinct, and probably yours, is that this is really a socioeconomic gap that would "
            "vanish if we compared mothers of the same education. Let me try to falsify the racial-gap "
            "story by stratifying on education."),
+        md("I group by race and education level, take the preterm rate in each cell, and draw one line "
+           "per race. If my socioeconomic hypothesis is right, the NH Black and NH White lines should "
+           "converge as education rises."),
         code(
             "races = ['NH White', 'NH Black', 'Hispanic', 'NH Asian']\n"
-            "piv = (d[d.mother_race_ethnicity.isin(races)].dropna(subset=['meduc']).assign(meduc=lambda x: x.meduc.astype(int))\n"
-            "        .groupby(['mother_race_ethnicity','meduc']).preterm.mean()*100)\n"
+            "piv = (d[d.mother_race_ethnicity.isin(races)].dropna(subset=['meduc'])\n"
+            "        .assign(meduc=lambda x: x.meduc.astype(int))\n"
+            "        .groupby(['mother_race_ethnicity', 'meduc']).preterm.mean() * 100)\n"
             "fig, ax = plt.subplots()\n"
             "for race in races:\n"
             "    s = piv[race].sort_index()\n"
             "    ax.plot([EDU[i] for i in s.index], s.values, marker='o', color=RACE_COLOR[race], linewidth=2.2, label=race)\n"
             "style(ax, 'The racial gap does not close as education rises', 'Maternal education', 'Preterm rate (%)')\n"
-            "plt.xticks(rotation=35, ha='right'); ax.legend(frameon=False); plt.tight_layout(); plt.show()\n\n"
+            "plt.xticks(rotation=35, ha='right'); ax.legend(frameon=False); plt.tight_layout(); plt.show()"),
+        md("The lines do not converge. To make the point impossible to miss, let me compute the single "
+           "starkest comparison: the rate for the *most* educated Black mothers (bachelor or higher) "
+           "against the *least* educated White mothers (high school or less)."),
+        code(
             "bc = d[(d.mother_race_ethnicity=='NH Black') & (d.meduc>=6)].preterm.mean()*100\n"
             "wl = d[(d.mother_race_ethnicity=='NH White') & (d.meduc<=3)].preterm.mean()*100\n"
             "print(f'College-educated NH Black: {bc:.1f}%   vs   HS-or-less NH White: {wl:.1f}%')"),
