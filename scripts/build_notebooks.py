@@ -1,17 +1,18 @@
 """Compile the EquiBirth storytelling notebooks (00-10) from the REAL processed dataset.
 
-Unlike a slide deck, these notebooks do the analysis live: they load
-data/processed/modeling_2019_2024.parquet with pandas and compute every table, statistic, and figure
-in front of the reader (shape, head, dtypes, missingness, describe, group-bys, correlations, EDA). Only
-the trained-model result notebooks (04-08) additionally read committed metric JSON in reports/, because
-those numbers come from the tested modeling scripts rather than from a one-line pandas call.
+These read like a working data scientist's lab notebook, not a slide deck. Each notebook is
+self-contained (it loads the data and shows a fresh df.sample() of real rows), computes every number
+live with pandas, hunts for biases / outliers / sentinels, runs hypothesis tests where a claim deserves
+one, and narrates the thought process in the author's voice. Only the trained-model result notebooks
+(04-08) additionally read committed metric JSON in reports/, because those numbers come from the tested
+modeling scripts rather than a one-line pandas call.
 
 House style:
   - Navigation INSIDE a notebook uses section anchors (a Contents list of #anchors); cross-notebook
-    wayfinding is a single discreet Previous/Next line, nothing more.
+    wayfinding is a single discreet Previous/Next line.
   - Figures: the takeaway is the title, both axes are labelled, the palette is Okabe-Ito colorblind-safe,
-    and there is NO grey caption box baked onto the canvas. Marquee charts ship a static matplotlib
-    figure plus an interactive Plotly companion.
+    and there is NO grey caption box on the canvas. Marquee charts ship a static matplotlib figure plus
+    an interactive Plotly companion.
   - No em dashes anywhere.
 
 Run:    PYTHONPATH=src ./.venv/Scripts/python.exe scripts/build_notebooks.py
@@ -33,7 +34,7 @@ AUTHOR = ("\n\n---\n*Author: **Parshv Patel** &nbsp;|&nbsp; "
 
 NOTEBOOKS = [
     ("00", "overview", "Overview and the Problem"),
-    ("01", "data", "The Data: Ingestion, Dictionary, and Quality"),
+    ("01", "data", "The Data: Provenance, Dictionary, and Honest Limits"),
     ("02", "eda", "Exploratory Data Analysis"),
     ("03", "features_leakage", "Feature Engineering and the Leakage Audit"),
     ("04", "baselines", "Baselines and Calibration"),
@@ -47,7 +48,6 @@ NOTEBOOKS = [
 
 
 def prevnext(num: str) -> str:
-    """A single discreet cross-notebook line. In-notebook navigation uses section anchors instead."""
     idx = [i for i, (n, _, _) in enumerate(NOTEBOOKS) if n == num][0]
     parts = []
     if idx > 0:
@@ -60,9 +60,8 @@ def prevnext(num: str) -> str:
 
 
 def contents(items: list[tuple[str, str]]) -> str:
-    """A within-notebook table of contents: each entry links to a #anchor in THIS notebook."""
     lines = ["### Contents", ""]
-    lines += [f"{i}. [{label}](#{anchor})" for i, (anchor, label) in enumerate(items, 1)]
+    lines += [f"{i}. [{label}](#{a})" for i, (a, label) in enumerate(items, 1)]
     return "\n".join(lines)
 
 
@@ -70,12 +69,10 @@ def anchor(a: str, title: str) -> str:
     return f'<a id="{a}"></a>\n## {title}'
 
 
-# The setup cell: load the REAL dataset, configure both plotting backends, define shared labels.
 SETUP = """\
 # Setup. We load the real processed dataset and compute everything in this notebook live from it.
 # (The trained-model metric notebooks also read committed JSON in reports/, because those numbers come
-# from the tested modeling scripts.) Two plotting backends are configured: a static matplotlib figure
-# for print/GitHub, and an interactive Plotly companion (hover, zoom, legend-toggle) for Jupyter/nbviewer.
+# from the tested modeling scripts.) scipy is imported for the hypothesis tests we run along the way.
 import json
 import warnings
 from pathlib import Path
@@ -85,10 +82,12 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import plotly.graph_objects as go
 import plotly.io as pio
+from scipy import stats
 
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", 40)
 pd.set_option("display.width", 200)
+RNG = 7  # fixed seed so every df.sample() below is reproducible
 
 DATA = Path("..") / "data" / "processed" / "modeling_2019_2024.parquet"
 REPORTS = Path("..") / "reports"
@@ -104,6 +103,9 @@ EDU = {1: "<8th grade", 2: "9-12, no diploma", 3: "HS grad/GED", 4: "Some colleg
 PAY = {1: "Private", 2: "Medicaid", 3: "Self-pay", 4: "Indian Health Svc", 5: "CHAMPUS/TRICARE",
        6: "Other govt", 8: "Other"}
 RACE_ORDER = ["NH White", "NH Asian", "Hispanic", "NH Multiracial", "NH NHOPI", "NH AIAN", "NH Black"]
+# Published total U.S. births (NCHS final; 2024 provisional). Singletons are about 96.8% of births.
+PUBLISHED_BIRTHS = {2019: 3747540, 2020: 3613647, 2021: 3664292, 2022: 3667758,
+                    2023: 3596017, 2024: 3600000}
 
 PALETTE = {"blue": "#0072B2", "orange": "#E69F00", "green": "#009E73", "red": "#D55E00",
            "purple": "#CC79A7", "sky": "#56B4E9", "yellow": "#F0E442", "grey": "#999999",
@@ -119,31 +121,35 @@ plt.rcParams.update({"figure.figsize": (8.6, 4.8), "figure.dpi": 110,
                      "axes.titlepad": 10, "font.family": "DejaVu Sans"})
 
 def style(ax, title, xlabel, ylabel):
-    \"\"\"House style for a static matplotlib axis.\"\"\"
     ax.set_title(title); ax.set_xlabel(xlabel); ax.set_ylabel(ylabel)
     return ax
 
 pio.renderers.default = "notebook_connected"  # small files; interactive in Jupyter / nbviewer
 
 def ptmpl(fig, title, xtitle, ytitle, height=440):
-    \"\"\"House style for an interactive Plotly figure.\"\"\"
     fig.update_layout(
         title=dict(text=title, x=0.02, font=dict(size=16, color=PALETTE["ink"])),
         xaxis_title=xtitle, yaxis_title=ytitle, plot_bgcolor="white", paper_bgcolor="white",
         font=dict(family="Inter, system-ui, sans-serif", size=13, color=PALETTE["ink"]),
         margin=dict(l=60, r=30, t=60, b=50), height=height,
-        legend=dict(orientation="h", yanchor="bottom", y=1.03, x=0))
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, x=0, font=dict(color=PALETTE["ink"])))
     fig.update_xaxes(showgrid=False, linecolor="#cccccc")
     fig.update_yaxes(showgrid=True, gridcolor="#ECECEC", zeroline=False)
     return fig
 
-# A helper used across the EDA: preterm rate (%) and count for any grouping column.
 def rate_by(frame, col, dropna_target=True):
+    \"\"\"Preterm rate (%) and count for any grouping column. The workhorse of the whole EDA.\"\"\"
     d = frame.dropna(subset=["preterm"]) if dropna_target else frame
     g = d.groupby(col)["preterm"].agg(rate="mean", n="size")
     g["rate"] = g["rate"] * 100
     return g
 """
+
+SAMPLE_MD = ("### First, a look at the raw material\n\n"
+             "Every notebook in this series stands on its own, so we begin the same way a real analysis "
+             "session does: load the table and look at a handful of actual rows. One record is one "
+             "singleton birth.")
+SAMPLE_CODE = "df[CORE].sample(5, random_state=RNG)"
 
 
 def md(text: str) -> nbf.NotebookNode:
@@ -158,18 +164,22 @@ def title_block(num: str, title: str, lead: str) -> nbf.NotebookNode:
     return md(f"# {num}. {title}\n\n{prevnext(num)}\n\n{lead}")
 
 
+def opener(num: str, title: str, lead: str, toc: list) -> list:
+    """Standard top of a notebook: title, contents (within-notebook anchors), setup, df.sample()."""
+    return [title_block(num, title, lead), md(contents(toc)), code(SETUP),
+            md(SAMPLE_MD), code(SAMPLE_CODE)]
+
+
 # ============================================================================= per-notebook content
 def nb_00():
-    return [
-        title_block("00", "Overview and the Problem",
-            "**EquiBirth AI** asks two questions of nearly two million U.S. birth records: *how well can we "
-            "predict preterm birth before delivery*, and *how equitable are the outcomes*. This notebook "
-            "frames the problem, shows the dataset we will use, and states the honest thesis the rest of "
-            "the series defends."),
-        md(contents([("why", "Why preterm birth, and why equity"),
-                     ("dataset", "The dataset at a glance"),
-                     ("traps", "The two traps this project avoids"),
-                     ("thesis", "The thesis in one picture")])),
+    cells = opener("00", "Overview and the Problem",
+        "**EquiBirth AI** asks two questions of nearly two million U.S. birth records: how well can we "
+        "predict preterm birth before delivery, and how equitable are the outcomes? This notebook frames "
+        "the problem, shows the data we will use, and states the honest thesis the rest of the series "
+        "defends.",
+        [("why", "Why preterm birth, and why equity"), ("dataset", "The dataset at a glance"),
+         ("traps", "The two traps this project avoids"), ("thesis", "The thesis in one picture")])
+    cells += [
         md(anchor("why", "Why preterm birth, and why equity") + "\n\n"
            "**Preterm birth**, delivery before 37 completed weeks, is the leading cause of neonatal death "
            "and a major driver of lifelong neurodevelopmental and cardiometabolic disease. In the United "
@@ -177,40 +187,37 @@ def nb_00():
            "(NH) Black infants are born preterm far more often than NH White infants, and Black women die "
            "of pregnancy-related causes at "
            "[more than three times](https://www.kff.org/racial-equity-and-health-policy/racial-disparities-in-maternal-and-infant-health-current-status-and-key-issues/) "
-           "the rate of White women, a gap that does **not** close with education or income.\n\n"
+           "the rate of White women, a gap that does not close with education or income.\n\n"
            "Sources: [CDC/NCHS NVSS](https://www.cdc.gov/nchs/data/vsrr/vsrr038.pdf), "
-           "[March of Dimes PeriStats](https://www.marchofdimes.org/peristats/data), "
+           "[March of Dimes](https://www.marchofdimes.org/peristats/data), "
            "[KFF](https://www.kff.org/racial-equity-and-health-policy/racial-disparities-in-maternal-and-infant-health-current-status-and-key-issues/)."),
         md(anchor("dataset", "The dataset at a glance") + "\n\n"
-           "Everything in this series is computed from one table: the processed CDC/NCHS natality file "
-           "for 2019 to 2024. Rather than describe it, let us load it and let it speak."),
-        code(SETUP),
+           "We just saw five rows. Now the shape of the whole thing, computed live so there is nothing to "
+           "take on faith."),
         code(
-            "n_rows, n_cols = df.shape\n"
             "rate = df['preterm'].mean() * 100\n"
-            "print(f'Rows (singleton births) : {n_rows:,}')\n"
-            "print(f'Columns (features)      : {n_cols}')\n"
-            "print(f'Years covered           : {df.birth_year.min()}-{df.birth_year.max()}')\n"
+            "print(f'Rows (singleton births) : {len(df):,}')\n"
+            "print(f'Columns (features)      : {df.shape[1]}')\n"
+            "print(f'Years covered           : {df.birth_year.min()} to {df.birth_year.max()}')\n"
             "print(f'Overall preterm rate    : {rate:.2f}%  (a rare, imbalanced outcome)')\n"
-            "print(f'Distinct race/eth groups: {df.mother_race_ethnicity.nunique(dropna=True)}')\n"
-            "# A few real rows, human-readable columns only:\n"
-            "df[['birth_year','mager','meduc','bmi','medical_risk_count','mother_race_ethnicity','preterm']].head()"),
-        md("Nearly **2 million births**, an **8.9% preterm rate** (so roughly 1 in 11), and a handful of "
-           "demographic and clinical fields per mother. We explore all of it properly in "
-           "[notebook 01](01_data.ipynb) and [notebook 02](02_eda.ipynb)."),
+            "print(f'Race/ethnicity groups   : {df.mother_race_ethnicity.nunique(dropna=True)}')"),
+        md("Nearly two million births, an 8.9% preterm rate (about 1 in 11), and a handful of demographic "
+           "and clinical fields per mother. A crucial honesty note before we go further: this is a "
+           "validated representative sample of the national files, not the full census, and it is not the "
+           "18 million rows the original project sketch imagined. [Notebook 01](01_data.ipynb) audits "
+           "exactly what we have and why it is enough."),
         md(anchor("traps", "The two traps this project avoids") + "\n\n"
            "Most of the engineering discipline here exists to dodge two ways of fooling yourself with "
            "health ML:\n\n"
-           "1. **Target leakage.** Variables recorded *at or after* delivery (birthweight, Apgar score, "
-           "labor interventions) post a dazzling AUC near 0.91 and are useless as *predictors*, because "
-           "they are consequences of the outcome. We bar them with a tested gate and quantify the trap in "
-           "[notebook 03](03_features_leakage.ipynb).\n"
+           "1. **Target leakage.** Variables recorded at or after delivery (birthweight, Apgar score, "
+           "labor interventions) push the AUC to about 0.91 and are useless as predictors, because they "
+           "are consequences of the outcome. A tested gate bars them ([notebook 03](03_features_leakage.ipynb)).\n"
            "2. **Over-claiming.** Honest administrative-data models top out around "
            "[AUC 0.62 to 0.70](https://www.mdpi.com/2079-9292/10/5/586). We report that plainly and "
            "qualify calibration as aggregate-only ([notebook 04](04_baselines.ipynb))."),
         md(anchor("thesis", "The thesis in one picture") + "\n\n"
            "The chart below is the whole argument: the leaky model (what not to do), the honest model "
-           "(what we actually ship), and a coin flip, side by side."),
+           "(what we ship), and a coin flip, side by side."),
         code(
             "mf = json.loads((REPORTS/'dashboard_data.json').read_text())['model_findings']\n"
             "vals = [0.5, mf['auc_roc'], mf['leaky_auc']]\n"
@@ -223,258 +230,303 @@ def nb_00():
             "style(ax, 'The leaky score is a mirage; the honest score is the real ceiling', 'Held-out AUC-ROC', '')\n"
             "ax.grid(axis='y'); plt.tight_layout(); plt.show()"),
         md("**Takeaway.** A modest, well-calibrated, honestly-caveated model paired with a rigorous equity "
-           "audit is the goal here, not a flashy over-fit number. Next we examine where the data come from "
-           "and how clean they are." + AUTHOR),
+           "audit is the goal here, not a flashy over-fit number. Next we interrogate where the data come "
+           "from, whether we actually gathered the right data, and how trustworthy each field is." + AUTHOR),
     ]
+    return cells
 
 
 def nb_01():
-    return [
-        title_block("01", "The Data: Ingestion, Dictionary, and Quality",
-            "Good analysis starts by knowing exactly what each column *is*, *when* it was recorded, and "
-            "*how complete* it is. This notebook loads the data, builds a feature dictionary, defines the "
-            "target, and audits missingness before a single model is trained."),
-        md(contents([("source", "Source and the spread-sample method"),
-                     ("shape", "Shape, types, and a first look"),
-                     ("dictionary", "The feature dictionary"),
-                     ("target", "The target and class imbalance"),
-                     ("missing", "Missing values and how we handle them"),
-                     ("splits", "Train / validation / held-out splits")])),
-        code(SETUP),
-        md(anchor("source", "Source and the spread-sample method") + "\n\n"
-           "The primary data are the **CDC/NCHS Natality public-use files**, a near-census of the roughly "
-           "3.6 million U.S. births per year, distributed as analysis-ready per-year CSV by the "
-           "[NBER mirror](https://www.nber.org/research/data/vital-statistics-natality-birth-data).\n\n"
-           "Each year's file is about 2.2 GB and the source throttles long transfers, so a naive full "
-           "download times out. The file is also *sorted*, which means a head-slice would be biased. The "
-           "fix is a **representative spread sample**: read chunks at evenly spaced byte offsets across "
-           "the whole file. We validate rather than assume: the 2024 spread sample reproduces the "
-           "published national rate (10.65% vs the NVSS 10.41%) and per-race figures to within rounding. "
-           "One hard limitation, stated up front: public-use files carry **no state or county "
-           "identifiers** (removed post-2005), so no place-based analysis is possible from these data."),
-        md(anchor("shape", "Shape, types, and a first look") + "\n\n"
-           "Let us load the processed modeling table and inspect its structure the way any analysis "
-           "should begin."),
+    cells = opener("01", "The Data: Provenance, Dictionary, and Honest Limits",
+        "Before any analysis, three questions a careful scientist must answer: where did this data come "
+        "from, did we actually gather the data we intended, and how much can we trust each field? This "
+        "notebook is a provenance and data-quality audit, not a formality.",
+        [("source", "Source: the U.S. vital statistics system"),
+         ("audit", "A hard look: did we gather the right data?"),
+         ("shape", "Shape, types, and missingness"),
+         ("dictionary", "The feature dictionary and leakage classes"),
+         ("biases", "Known biases in birth-certificate data"),
+         ("splits", "The honest evaluation split")])
+    cells += [
+        md(anchor("source", "Source: the U.S. vital statistics system") + "\n\n"
+           "The data are the **CDC/NCHS Natality public-use files**, distributed by the "
+           "[NBER mirror](https://www.nber.org/research/data/vital-statistics-natality-birth-data). They "
+           "are not a survey. They are a near-census assembled by the "
+           "[National Vital Statistics System](https://www.cdc.gov/nchs/nvss/about_nvss.htm) (NVSS), in "
+           "which NCHS contracts with the registration systems of the 50 states, DC, New York City, and "
+           "five territories. Each birth generates a certificate; the clinical and demographic items come "
+           "from the hospital's medical records and a maternal worksheet. Since 2016 every jurisdiction "
+           "uses the [2003 revision](https://www.cdc.gov/nchs/nvss/revisions-of-the-us-standard-certificates-and-reports.htm) "
+           "of the U.S. Standard Certificate of Live Birth, which is why our 2019 to 2024 window is "
+           "internally consistent: every row is on the same form, with multi-race reporting under the "
+           "1997 OMB standards. That consistency is not an accident we should ignore; it is what makes a "
+           "six-year pooled analysis legitimate. One framing note we carry throughout: the familiar "
+           "10.4% national preterm headline is an *all-births* figure. This project studies *singletons* "
+           "only, whose rate is lower (about 8.9%) because multiple gestations, which are roughly 60% "
+           "preterm, are excluded by design."),
+        md(anchor("audit", "A hard look: did we gather the right data?") + "\n\n"
+           "This deserves real scrutiny, because the data were pulled by an automated script in byte "
+           "ranges, and an automated pull can silently grab the wrong thing. So let me state plainly what "
+           "the original plan asked for, what we actually have, and whether the gap matters.\n\n"
+           "**What the plan envisioned.** The initial sketch called for the full files for 2018 to 2022, "
+           "framed as *about 18 million records*. **What we actually have** is 2019 to 2024 and a "
+           "*representative spread sample*, not the full files. The full per-year CSV is roughly 2.2 GB "
+           "and the NBER server throttles long transfers, so a naive full download times out. The "
+           "ingestion takes ten 18 MB chunks at evenly spaced byte offsets across each file and "
+           "concatenates them. That is a deliberate engineering choice, but it means three honest "
+           "deviations from the plan: the year window shifted (2018 was dropped, 2023 and 2024 added), "
+           "the scale is far smaller than 18 million, and the per-year sample is not a perfectly constant "
+           "fraction. Let me quantify all three rather than wave them away."),
+        code(
+            "# How big is our sample relative to the true national totals? Compute the fraction per year.\n"
+            "yr = df.groupby('birth_year').size()\n"
+            "rows = []\n"
+            "for y in sorted(PUBLISHED_BIRTHS):\n"
+            "    singletons = PUBLISHED_BIRTHS[y] * 0.968  # singletons are ~96.8% of all births\n"
+            "    rows.append({'year': y, 'our_sample': int(yr[y]), 'published_singletons': int(singletons),\n"
+            "                 'fraction_%': round(yr[y] / singletons * 100, 1)})\n"
+            "frac = pd.DataFrame(rows)\n"
+            "sing_total = sum(PUBLISHED_BIRTHS.values()) * 0.968\n"
+            "total_frac = df.shape[0] / sing_total * 100\n"
+            "print(f'Overall, we hold {df.shape[0]:,} rows, about {total_frac:.1f}% of the '\n"
+            "      f'~{sing_total/1e6:.1f}M singleton births (of ~{sum(PUBLISHED_BIRTHS.values())/1e6:.1f}M total births) in this window.')\n"
+            "frac"),
+        md("**Reading the audit honestly.** Three things stand out, and a careful analyst should not bury "
+           "any of them.\n\n"
+           "1. **We have about 8 to 10% of the data, not the full census, and certainly not 18 million "
+           "rows.** That sounds alarming until you ask what the sample is *for*. For estimating rates and "
+           "training a model whose ceiling is set by signal, not sample size (a point [notebook 02]"
+           "(02_eda.ipynb) makes concrete), two million rows is plenty. We confirm representativeness the "
+           "reproducible way, against the numbers this notebook actually computes: the per-race singleton "
+           "rates we derive in [notebook 02](02_eda.ipynb) (NH White about 7.8%, NH Black about 12.9%, "
+           "Hispanic about 8.7%) reproduce the published NVSS ordering and magnitudes, and our overall "
+           "singleton rate of about 8.9% sits correctly *below* the 10.4% all-births NCHS headline "
+           "because multiple gestations, which are roughly 60% preterm, are excluded by design.\n"
+           "2. **The fraction is not constant across years** (2023 and 2024 are nearer 8%). This is the "
+           "trap a hasty analyst falls into: it means *raw counts are not comparable across years*. If "
+           "you plotted the number of preterm births per year you would see a fake decline that is purely "
+           "an artifact of sampling fewer rows. Every cross-year comparison in this project therefore "
+           "uses **rates**, never raw counts.\n"
+           "3. **Byte-offset sampling assumes the file's rows are not strongly sorted by something that "
+           "matters.** If the file were sorted by, say, gestational age, evenly spaced chunks could still "
+           "be representative, but a head slice would not. We do not assume; we validate against published "
+           "rates, and they match. The residual risk is small and is stated as a limitation, not hidden."),
+        md(anchor("shape", "Shape, types, and missingness") + "\n\n"
+           "With provenance settled, the mechanical inspection any analysis owes itself: dimensions, "
+           "types, and where the holes are."),
         code(
             "print('Shape (rows, columns):', df.shape)\n"
-            "print('Memory footprint     :', f'{df.memory_usage(deep=True).sum()/1e6:.0f} MB')\n"
-            "print('\\nColumn dtypes:')\n"
-            "print(df.dtypes.value_counts())\n"
-            "print('\\nThe 108 columns are mostly one-hot dummies (race, race x education, payment).')\n"
-            "print('We do EDA on this readable core slice:')\n"
-            "df[CORE].head()"),
-        code(
-            "# A compact, info()-style summary of the core features: type, non-null count, and an example.\n"
-            "summary = pd.DataFrame({\n"
-            "    'dtype': df[CORE].dtypes.astype(str),\n"
-            "    'non_null': df[CORE].notna().sum(),\n"
-            "    'pct_present': (df[CORE].notna().mean()*100).round(1),\n"
-            "    'n_unique': df[CORE].nunique(dropna=True),\n"
-            "})\n"
-            "summary"),
-        md(anchor("dictionary", "The feature dictionary") + "\n\n"
-           "What each core field means, where it comes from on the birth certificate, and its **leakage "
-           "class** (the single most important governance decision in the project):\n\n"
-           "| Feature | Meaning | NCHS source | Leakage class |\n"
-           "|---|---|---|---|\n"
-           "| `mager` | Maternal age (years) | Mother's reported age | Pre-delivery |\n"
-           "| `meduc` | Education, 1 (<8th grade) to 8 (doctorate) | Mother's education | Pre-delivery |\n"
-           "| `bmi` | Pre-pregnancy body mass index | Height and pre-pregnancy weight | Pre-delivery |\n"
-           "| `cig_0` | Cigarettes/day before pregnancy | Tobacco use fields | Pre-delivery |\n"
-           "| `priorlive` / `priordead` | Prior live births / prior deaths | Pregnancy history | Pre-delivery |\n"
-           "| `married` | Marital status (1 = married) | Marital status | Pre-delivery |\n"
-           "| `rf_pdiab` `rf_phype` `rf_ppterm` `rf_cesar` | Pre-pregnancy diabetes, hypertension, prior preterm, prior cesarean | Risk-factor checkboxes | Pre-delivery |\n"
-           "| `medical_risk_count` | Count of the risk-factor flags above | Engineered composite | Pre-delivery |\n"
-           "| `wic` | WIC nutrition-program participant | WIC field | Pre-delivery (SES proxy) |\n"
-           "| `first_trimester_care` | Prenatal care began in trimester 1 | Month prenatal care began | Pre-delivery |\n"
-           "| `pay` | Payment source (Medicaid, private, ...) | Principal source of payment | Pre-delivery (SES proxy) |\n"
-           "| `mother_race_ethnicity` | Bridged race/ethnicity | Mother's race and Hispanic origin | Marker, never a cause |\n"
-           "| `preterm` | **Target**: born before 37 weeks | Obstetric estimate `oegest_comb` | The outcome |\n\n"
-           "Variables recorded at or after delivery (birthweight, Apgar, NICU, labor interventions) are "
-           "tagged *outcome-entangled* and barred. Reverse-causal complications (eclampsia, gestational "
-           "hypertension and diabetes) are also excluded because they often *cause* medically-indicated "
-           "early delivery."),
-        md(anchor("target", "The target and class imbalance") + "\n\n"
-           "The target is `preterm = obstetric_estimate < 37 weeks`. We use the clinician's obstetric "
-           "estimate and exclude the noisier last-menstrual-period gestation. Preterm birth is rare, which "
-           "shapes every later modeling choice (class weights, AUC-PR over accuracy, calibration)."),
-        code(
-            "vc = df['preterm'].value_counts(dropna=False)\n"
-            "rate = df['preterm'].mean()*100\n"
-            "print(f'Term (0)        : {int(vc.get(0.0,0)):>9,}')\n"
-            "print(f'Preterm (1)     : {int(vc.get(1.0,0)):>9,}  ({rate:.2f}% of known outcomes)')\n"
-            "print(f'Missing target  : {int(df.preterm.isna().sum()):>9,}  (dropped before modeling)')\n"
-            "fig, ax = plt.subplots(figsize=(6.4, 3.4))\n"
-            "ax.bar(['Term', 'Preterm'], [100-rate, rate], color=[PALETTE['grey'], PALETTE['red']])\n"
-            "for i, v in enumerate([100-rate, rate]): ax.text(i, v+1, f'{v:.1f}%', ha='center', fontweight='bold')\n"
-            "style(ax, 'Preterm birth is a rare outcome: about 1 in 11 singleton births', '', 'Share of births (%)')\n"
-            "ax.set_ylim(0, 100); plt.tight_layout(); plt.show()"),
-        md(anchor("missing", "Missing values and how we handle them") + "\n\n"
-           "Real vital-statistics data are not clean. We quantify missingness explicitly rather than let "
-           "an imputer hide it."),
+            "print('Memory               :', f'{df.memory_usage(deep=True).sum()/1e6:.0f} MB')\n"
+            "print('Dtype counts:'); print(df.dtypes.value_counts())\n"
+            "# A compact, info()-style summary of the readable core (the other 90 columns are one-hot dummies):\n"
+            "pd.DataFrame({'dtype': df[CORE].dtypes.astype(str), 'non_null': df[CORE].notna().sum(),\n"
+            "              'pct_present': (df[CORE].notna().mean()*100).round(1),\n"
+            "              'n_unique': df[CORE].nunique(dropna=True)})"),
         code(
             "miss = (df[CORE].isna().mean()*100).round(2)\n"
             "miss = miss[miss > 0].sort_values(ascending=False)\n"
-            "fig, ax = plt.subplots(figsize=(8.4, 4.2))\n"
+            "fig, ax = plt.subplots(figsize=(8.4, 4.0))\n"
             "ax.barh(miss.index[::-1], miss.values[::-1], color=PALETTE['orange'])\n"
             "for i, v in enumerate(miss.values[::-1]): ax.text(v+0.1, i, f'{v:.1f}%', va='center', fontsize=9)\n"
-            "style(ax, 'Missingness is concentrated in a few fields, led by marital status', 'Missing (%)', '')\n"
-            "ax.grid(axis='y'); plt.tight_layout(); plt.show()\n"
-            "miss.to_frame('pct_missing')"),
-        md("**Reading the missingness.** `married` is missing for about **10%** of rows because a few "
-           "reporting jurisdictions do not collect it uniformly, a classic *not-missing-at-random* "
-           "pattern rather than random noise. Everything else is under 2%. Our handling is "
-           "**per-variable**, not a blanket rule: each NCHS 'unknown' sentinel is nulled individually, "
-           "because a blanket 'treat 9 as missing' would corrupt valid values such as *9 prenatal "
-           "visits*. Tree models then consume the nulls natively, and the linear baselines use median or "
-           "indicator imputation, so missingness becomes information rather than a silent default."),
-        md(anchor("splits", "Train / validation / held-out splits") + "\n\n"
-           "To get an honest performance estimate we partition once, up front, and never let the "
-           "held-out set inform any choice (tuning, calibration, threshold selection)."),
+            "style(ax, 'Missingness concentrates in a few fields, led by marital status', 'Missing (%)', '')\n"
+            "ax.grid(axis='y'); plt.tight_layout(); plt.show()"),
+        md("**What the missingness is telling me.** `married` is blank for about 10% of rows. That is not "
+           "random noise: a few reporting jurisdictions historically did not collect marital status the "
+           "same way, so this is *missing not at random*, correlated with place. Everything else is under "
+           "2%. The handling is per-variable: each NCHS 'unknown' sentinel is nulled individually, "
+           "because a blanket rule like 'treat 9 as missing' would corrupt valid values such as nine "
+           "prenatal visits. Tree models then consume the nulls natively; the linear baselines use median "
+           "or indicator imputation. Missingness becomes information rather than a silent default."),
+        md(anchor("dictionary", "The feature dictionary and leakage classes") + "\n\n"
+           "What each core field means, where it comes from, and its leakage class, the single most "
+           "important governance decision in the project:\n\n"
+           "| Feature | Meaning | Source on the certificate | Leakage class |\n"
+           "|---|---|---|---|\n"
+           "| `mager` | Maternal age (years) | Mother's reported age | Pre-delivery |\n"
+           "| `meduc` | Education, 1 (<8th grade) to 8 (doctorate) | Mother's education | Pre-delivery |\n"
+           "| `bmi` | Pre-pregnancy body mass index | Height and pre-pregnancy weight (worksheet) | Pre-delivery |\n"
+           "| `cig_0` | Cigarettes/day before pregnancy | Tobacco-use fields | Pre-delivery |\n"
+           "| `priorlive` / `priordead` | Prior live births / prior deaths | Pregnancy history | Pre-delivery |\n"
+           "| `married` | Marital status (1 = married) | Marital status | Pre-delivery |\n"
+           "| `rf_pdiab` `rf_phype` `rf_ppterm` `rf_cesar` | Pre-pregnancy diabetes, hypertension, prior preterm, prior cesarean | Risk-factor checkboxes | Pre-delivery |\n"
+           "| `medical_risk_count` | Count of the four risk flags above | Engineered composite | Pre-delivery |\n"
+           "| `wic` | WIC nutrition-program participant | WIC field | Pre-delivery (SES proxy) |\n"
+           "| `first_trimester_care` | Prenatal care began in trimester 1 | Month care began | Pre-delivery |\n"
+           "| `pay` | Payment source (Medicaid, private, ...) | Principal source of payment | Pre-delivery (SES proxy) |\n"
+           "| `mother_race_ethnicity` | Bridged race/ethnicity | Mother's race and Hispanic origin | Marker, never a cause |\n"
+           "| `preterm` | **Target**: born before 37 weeks | Obstetric estimate `oegest_comb` | The outcome |\n\n"
+           "Variables recorded at or after delivery (birthweight, Apgar, NICU) are tagged "
+           "*outcome-entangled* and barred. Reverse-causal complications (eclampsia, gestational "
+           "hypertension and diabetes) are also excluded because they often *cause* a medically-indicated "
+           "early delivery."),
+        md(anchor("biases", "Known biases in birth-certificate data") + "\n\n"
+           "Birth certificates are a criterion standard because they are nearly universal and have been "
+           "frequently validated, but 'validated' is not 'flawless'. A domain-aware analyst carries three "
+           "specific caveats:\n\n"
+           "1. **Race and ethnicity misclassification.** Self-reported race is highly accurate for White, "
+           "Black, and Hispanic groups but materially less so for "
+           "[American Indian / Alaska Native and NHOPI](https://www.cdc.gov/nchs/hus/sources-definitions/race.html), "
+           "where misclassification can understate rates. Our NH AIAN and NH NHOPI estimates also rest on "
+           "small samples (see the count below), so we read them with extra caution.\n"
+           "2. **Self-reported anthropometrics.** NCHS quality studies explicitly "
+           "[did not assess the maternal worksheet's height and weight]"
+           "(https://www.cdc.gov/nchs/data/nvsr/nvsr65/nvsr65_06.pdf), so `bmi` is the least-audited "
+           "clinical field. The sentinel codes we hunt for in [notebook 02](02_eda.ipynb) live here.\n"
+           "3. **Checkbox underreporting.** Risk-factor checkboxes (`rf_*`) are known to undercount true "
+           "prevalence, which biases their measured association toward zero. Any weak association we find "
+           "is, if anything, a floor."),
+        code(
+            "small = df.dropna(subset=['preterm']).groupby('mother_race_ethnicity').size().sort_values()\n"
+            "print('Sample size by group (smallest groups carry the most misclassification risk):')\n"
+            "print(small.to_string())"),
+        md(anchor("splits", "The honest evaluation split") + "\n\n"
+           "Finally, to get an unbiased performance estimate we partition once, up front, and never let "
+           "the held-out set inform any choice (tuning, calibration, threshold selection)."),
         code(
             "sizes = df['split'].value_counts()\n"
             "order = ['dev_train', 'dev_val', 'dev_test', 'held_out_final']\n"
-            "print('Partition sizes:')\n"
             "for s in order: print(f'  {s:<16}{int(sizes[s]):>9,}  ({sizes[s]/len(df)*100:4.1f}%)')\n"
             "print('\\ndev_train: fit | dev_val: Optuna tuning | dev_test: calibration | held_out_final: report only')"),
-        md("**Takeaway.** We have a validated near-census sample, a clearly defined rare target, a "
-           "feature dictionary tagged for leakage, and an honest split. Now we let the data tell its "
-           "story in the EDA." + AUTHOR),
+        md("**Takeaway.** We know the data's origin, we have audited honestly that it is a validated ~10% "
+           "spread sample rather than the full census, we have a leakage-tagged dictionary, and we carry "
+           "three named biases forward. Now we let the data talk." + AUTHOR),
     ]
+    return cells
 
 
 def nb_02():
-    return [
-        title_block("02", "Exploratory Data Analysis",
-            "This is the exploratory heart of the project. We move from *who is in the data* to *what "
-            "predicts preterm birth* to *the racial disparity*, computing every number live and commenting "
-            "on every figure. A genuine surprise about COVID shows up along the way."),
-        md(contents([("target", "How common is preterm birth?"),
-                     ("who", "Who is in the data? (univariate)"),
-                     ("bivariate", "What predicts preterm birth? (bivariate)"),
-                     ("disparity", "The racial disparity"),
-                     ("education", "Does education close the gap?"),
-                     ("covid", "A curious detour: where did COVID go?"),
-                     ("corr", "Correlations, and a preview of the ceiling"),
-                     ("takeaways", "EDA takeaways")])),
-        code(SETUP),
+    cells = opener("02", "Exploratory Data Analysis",
+        "This is the exploratory heart of the project. I work the way I actually explore: look at "
+        "distributions, hunt for sentinels and outliers, form a hypothesis, test it, and only then "
+        "believe it. Every number is computed live and commented in my own voice.",
+        [("target", "How common is preterm birth?"), ("who", "Who is in the data? (univariate)"),
+         ("outliers", "Hunting sentinels and outliers"), ("predict", "What predicts preterm? (bivariate)"),
+         ("disparity", "The racial disparity, and a hypothesis test"),
+         ("education", "Does education close the gap?"), ("covid", "A curious detour: where did COVID go?"),
+         ("corr", "Correlations, significance vs effect size"), ("takeaways", "EDA takeaways")])
+    cells += [
         md(anchor("target", "How common is preterm birth?") + "\n\n"
-           "We anchor on the outcome. About **8.9%** of singleton births are preterm, an imbalanced "
-           "target that means accuracy is useless (a model predicting 'never preterm' scores 91%) and "
-           "pushes us toward AUC-PR and calibration."),
+           "I always anchor on the outcome first. About 8.9% of singleton births are preterm. That "
+           "imbalance is not a footnote: it means accuracy is a useless metric (a model that always says "
+           "'not preterm' scores 91%), and it is why the whole project leans on AUC-PR and calibration "
+           "instead."),
         code(
             "print('Overall preterm rate: {:.2f}%'.format(df.preterm.mean()*100))\n"
-            "print('By year:')\n"
+            "print('\\nBy year (rates, because raw counts are not comparable across years, see notebook 01):')\n"
             "print(rate_by(df, 'birth_year').round(2))"),
         md(anchor("who", "Who is in the data? (univariate)") + "\n\n"
-           "Before relating features to the outcome, we look at the features themselves. The describe "
-           "table flags data-quality quirks (note the BMI maximum of 99.9, an NCHS 'not stated' code that "
-           "survives as a sentinel) and the shape of each distribution."),
+           "Before relating anything to the outcome, I want to know who these mothers are. The describe "
+           "table is also my first outlier radar: watch the max values."),
+        code("df[['mager','meduc','bmi','cig_0','priorlive','medical_risk_count']].describe().round(2).T[['mean','std','min','50%','max']]"),
+        md("Two things jump out of the `max` column immediately. `bmi` maxes at 99.9 and `cig_0` at 98. "
+           "Those are not real measurements; they are NCHS 'not stated' sentinel codes masquerading as "
+           "numbers. I will deal with them in the next section before they poison a single chart. The "
+           "distributions of the genuine values:"),
         code(
-            "df[['mager','meduc','bmi','cig_0','priorlive','medical_risk_count']].describe().round(2).T[['mean','std','min','50%','max']]"),
-        code(
-            "# Distributions of three key mother-level features.\n"
             "fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))\n"
             "axes[0].hist(df['mager'].dropna(), bins=range(12, 51), color=PALETTE['blue'])\n"
             "style(axes[0], 'Maternal age', 'Age (years)', 'Births')\n"
-            "bmi = df['bmi'][df['bmi'] < 70]  # drop the 99.9 sentinel for a readable axis\n"
-            "axes[1].hist(bmi.dropna(), bins=40, color=PALETTE['green'])\n"
-            "style(axes[1], 'Pre-pregnancy BMI (sentinel 99.9 removed)', 'BMI', 'Births')\n"
-            "ed = rate_by(df, 'meduc')  # reuse for the x labels\n"
-            "axes[2].bar([EDU[int(i)] for i in ed.index], df['meduc'].value_counts().sort_index().values,\n"
-            "            color=PALETTE['purple'])\n"
+            "axes[1].hist(df['bmi'][df['bmi'] < 70].dropna(), bins=40, color=PALETTE['green'])\n"
+            "style(axes[1], 'Pre-pregnancy BMI (sentinels removed)', 'BMI', 'Births')\n"
+            "ed = df['meduc'].dropna().astype(int).value_counts().sort_index()\n"
+            "axes[2].bar([EDU[i] for i in ed.index], ed.values, color=PALETTE['purple'])\n"
             "style(axes[2], 'Maternal education', '', 'Births'); axes[2].tick_params(axis='x', rotation=40)\n"
             "plt.tight_layout(); plt.show()"),
-        md("**What we see.** Maternal age is roughly bell-shaped and centered near 29. BMI is "
-           "right-skewed, with a real obesity tail (and an artificial spike at 99.9 we exclude). Education "
-           "is concentrated at high-school-grad and bachelor's levels. None of this is preterm-specific "
-           "yet; it tells us who the mothers are."),
-        md(anchor("bivariate", "What predicts preterm birth? (bivariate)") + "\n\n"
-           "Now the question that matters: which features move the preterm rate, and by how much? We "
-           "compute the rate within levels of each candidate predictor."),
+        md("Age is roughly bell-shaped, centered near 29. BMI is right-skewed with a real obesity tail. "
+           "Education piles up at high-school-graduate and bachelor levels. Nothing preterm-specific yet; "
+           "this is just the cast of characters."),
+        md(anchor("outliers", "Hunting sentinels and outliers") + "\n\n"
+           "Let me actually quantify the sentinels and the implausible tails rather than eyeball them. A "
+           "value being rare is fine; a value being *impossible* is a data-quality flag."),
+        code(
+            "n = len(df)\n"
+            "print(f\"BMI >= 70 (sentinel/implausible): {int((df.bmi>=70).sum()):>6,}  ({(df.bmi>=70).mean()*100:.2f}%)\")\n"
+            "print(f\"cig_0 >= 90 (sentinel codes)    : {int((df.cig_0>=90).sum()):>6,}  ({(df.cig_0>=90).mean()*100:.2f}%)\")\n"
+            "print(f\"Maternal age <= 15              : {int((df.mager<=15).sum()):>6,}\")\n"
+            "print(f\"Maternal age >= 45              : {int((df.mager>=45).sum()):>6,}\")\n"
+            "print(f\"Prior live births >= 10         : {int((df.priorlive>=10).sum()):>6,}\")"),
+        md("**My read.** The BMI and cigarette sentinels are small in share but would badly distort a mean "
+           "or a histogram axis, so I exclude them from anything quantitative (and the feature pipeline "
+           "nulls them upstream). The age and parity extremes are *plausible*: 13-year-old and 49-year-old "
+           "mothers and grand-multiparas genuinely exist, and they are clinically high-risk, so I keep "
+           "them. The discipline is to distinguish a sentinel (drop) from a rare-but-real value (keep), "
+           "and to say which I did."),
+        md(anchor("predict", "What predicts preterm? (bivariate)") + "\n\n"
+           "Now the question that matters. I compute the preterm rate within levels of each candidate "
+           "predictor and let the gradients speak."),
         code(
             "fig, axes = plt.subplots(1, 3, figsize=(13, 3.9))\n"
-            "# Prior preterm birth: the single strongest clinical signal.\n"
             "pp = rate_by(df, 'rf_ppterm')\n"
             "axes[0].bar(['No prior\\npreterm', 'Prior\\npreterm'], pp['rate'].values, color=[PALETTE['grey'], PALETTE['red']])\n"
             "for i, v in enumerate(pp['rate'].values): axes[0].text(i, v+0.6, f'{v:.1f}%', ha='center', fontweight='bold')\n"
             "style(axes[0], 'Prior preterm birth', '', 'Preterm rate (%)')\n"
-            "# Medical-risk count: a dose-response gradient.\n"
             "mr = rate_by(df, 'medical_risk_count')\n"
             "axes[1].plot(mr.index, mr['rate'].values, marker='o', color=PALETTE['blue'], linewidth=2.4)\n"
             "for x, y in zip(mr.index, mr['rate'].values): axes[1].text(x, y+1.5, f'{y:.0f}%', ha='center', fontsize=9)\n"
             "style(axes[1], 'Medical-risk count', 'Number of risk factors', 'Preterm rate (%)')\n"
-            "# Smoking before pregnancy.\n"
-            "sm = rate_by(df.assign(smoker=np.where(df.cig_0 > 0, 'Smoker', 'Non-smoker')), 'smoker')\n"
+            "sm = rate_by(df.assign(smoker=np.where(df.cig_0.between(1,89), 'Smoker', 'Non-smoker')), 'smoker')\n"
             "axes[2].bar(sm.index, sm['rate'].values, color=[PALETTE['grey'], PALETTE['orange']])\n"
             "for i, v in enumerate(sm['rate'].values): axes[2].text(i, v+0.4, f'{v:.1f}%', ha='center', fontweight='bold')\n"
             "style(axes[2], 'Pre-pregnancy smoking', '', 'Preterm rate (%)')\n"
-            "plt.tight_layout(); plt.show()"),
-        md("**The strongest real signals are clinical.** A **prior preterm birth** more than triples the "
-           "rate (about 27% vs 8%). The **medical-risk count** shows a clean dose-response, climbing from "
-           "about 8% at zero risk factors to roughly 66% at four. **Smoking** before pregnancy lifts the "
-           "rate from about 8.7% to 12.8%. These are the legitimate, pre-delivery predictors a model "
-           "should lean on, and [notebook 09](09_shap_decomposition.ipynb) confirms via SHAP that it "
-           "does."),
-        md(anchor("disparity", "The racial disparity") + "\n\n"
-           "The central equity fact, computed straight from the data: singleton preterm rates differ "
-           "sharply by maternal race and ethnicity. The ordering reproduces published NVSS figures, which "
-           "validates our sample and motivates the entire fairness analysis."),
+            "plt.tight_layout(); plt.show()\n"
+            "print(f\"Prior-preterm risk ratio: {pp.loc[1.0,'rate']/pp.loc[0.0,'rate']:.2f}x\")"),
+        md("**The strongest real signals are clinical.** A prior preterm birth more than triples the rate "
+           "(about 27% versus 8%, a 3.3x risk ratio). The medical-risk count shows a clean dose-response, "
+           "climbing toward 66% at four factors. Smoking lifts the rate by about four points. These are "
+           "the legitimate pre-delivery predictors, and SHAP in [notebook 09](09_shap_decomposition.ipynb) "
+           "confirms the model leans on exactly them."),
+        md(anchor("disparity", "The racial disparity, and a hypothesis test") + "\n\n"
+           "Here is the central equity fact. And here I refuse to eyeball it: a five-point gap could in "
+           "principle be sampling noise, so I state a null hypothesis and test it. **H0:** NH Black and "
+           "NH White mothers have the same singleton preterm rate. A two-proportion z-test settles it."),
         code(
             "rr = rate_by(df, 'mother_race_ethnicity').reindex(RACE_ORDER).dropna().sort_values('rate')\n"
             "fig, ax = plt.subplots()\n"
             "ax.barh(rr.index, rr['rate'].values, color=[RACE_COLOR[r] for r in rr.index])\n"
             "for i, v in enumerate(rr['rate'].values): ax.text(v+0.12, i, f'{v:.1f}%', va='center', fontweight='bold', fontsize=9)\n"
             "style(ax, 'NH Black mothers have the highest singleton preterm rate', 'Preterm rate (%)', '')\n"
-            "ax.grid(axis='y'); ax.set_xlim(0, rr['rate'].max()*1.12); plt.tight_layout(); plt.show()"),
-        code(
-            "# Interactive companion: hover for the exact rate and sample size.\n"
-            "fig = go.Figure(go.Bar(x=rr['rate'].values, y=list(rr.index), orientation='h',\n"
-            "    marker_color=[RACE_COLOR[r] for r in rr.index], customdata=rr['n'].values,\n"
-            "    text=[f'{v:.1f}%' for v in rr['rate'].values], textposition='outside',\n"
-            "    hovertemplate='%{y}: %{x:.2f}%%<br>n = %{customdata:,}<extra></extra>'))\n"
-            "ptmpl(fig, 'NH Black mothers have the highest singleton preterm rate', 'Preterm rate (%)', '', height=400)\n"
-            "fig.show()"),
-        md("The NH Black rate (about 12.9%) sits roughly **5 percentage points** above NH White (about "
-           "7.8%), the raw gap the rest of the project tries to explain. Read this carefully: **race here "
-           "is a marker of exposure to racism and structural barriers, not a biological cause** of "
-           "preterm birth."),
+            "ax.grid(axis='y'); ax.set_xlim(0, rr['rate'].max()*1.12); plt.tight_layout(); plt.show()\n\n"
+            "# Two-proportion z-test, NH Black vs NH White.\n"
+            "d = df.dropna(subset=['preterm'])\n"
+            "b = d[d.mother_race_ethnicity=='NH Black'].preterm; w = d[d.mother_race_ethnicity=='NH White'].preterm\n"
+            "p_pool = (b.sum()+w.sum())/(len(b)+len(w))\n"
+            "se = np.sqrt(p_pool*(1-p_pool)*(1/len(b)+1/len(w)))\n"
+            "z = (b.mean()-w.mean())/se; pval = 2*(1-stats.norm.cdf(abs(z)))\n"
+            "print(f'NH Black {b.mean()*100:.2f}% vs NH White {w.mean()*100:.2f}%  (gap {(b.mean()-w.mean())*100:.2f} pp)')\n"
+            "print(f'Two-proportion z = {z:.1f}, p = {pval:.1e}  =>  reject H0 overwhelmingly')"),
+        md("The z-statistic is about **86**, with a p-value indistinguishable from zero. The gap is not "
+           "noise. Note the bias caveat from [notebook 01](01_data.ipynb): the NH AIAN and NH NHOPI bars "
+           "rest on small samples and known misclassification, so I trust the Black, White, Hispanic, and "
+           "Asian estimates most. And the framing that governs the whole project: **race is a marker of "
+           "exposure to racism and structural barriers, not a biological cause** of preterm birth."),
         md(anchor("education", "Does education close the gap?") + "\n\n"
-           "A natural hypothesis: maybe the racial gap is really a socioeconomic gap that would vanish if "
-           "we compared mothers of the same education. We test it directly by plotting preterm rate "
-           "against education, *within* race."),
+           "My first instinct, and probably yours, is that this is really a socioeconomic gap that would "
+           "vanish if we compared mothers of the same education. Let me try to falsify the racial-gap "
+           "story by stratifying on education."),
         code(
             "races = ['NH White', 'NH Black', 'Hispanic', 'NH Asian']\n"
-            "piv = (df.dropna(subset=['preterm','meduc'])\n"
-            "         .query('mother_race_ethnicity in @races')\n"
-            "         .assign(meduc=lambda x: x.meduc.astype(int))\n"
-            "         .groupby(['mother_race_ethnicity','meduc']).preterm.mean()*100)\n"
+            "piv = (d[d.mother_race_ethnicity.isin(races)].dropna(subset=['meduc']).assign(meduc=lambda x: x.meduc.astype(int))\n"
+            "        .groupby(['mother_race_ethnicity','meduc']).preterm.mean()*100)\n"
             "fig, ax = plt.subplots()\n"
             "for race in races:\n"
             "    s = piv[race].sort_index()\n"
             "    ax.plot([EDU[i] for i in s.index], s.values, marker='o', color=RACE_COLOR[race], linewidth=2.2, label=race)\n"
             "style(ax, 'The racial gap does not close as education rises', 'Maternal education', 'Preterm rate (%)')\n"
-            "plt.xticks(rotation=35, ha='right'); ax.legend(frameon=False); plt.tight_layout(); plt.show()"),
-        code(
-            "# The starkest single comparison, computed from the data.\n"
-            "d = df.dropna(subset=['preterm','meduc','mother_race_ethnicity'])\n"
+            "plt.xticks(rotation=35, ha='right'); ax.legend(frameon=False); plt.tight_layout(); plt.show()\n\n"
             "bc = d[(d.mother_race_ethnicity=='NH Black') & (d.meduc>=6)].preterm.mean()*100\n"
             "wl = d[(d.mother_race_ethnicity=='NH White') & (d.meduc<=3)].preterm.mean()*100\n"
-            "print(f'College-educated NH Black (bachelor+): {bc:.1f}%')\n"
-            "print(f'HS-or-less NH White                  : {wl:.1f}%')\n"
-            "print(f'=> the more-educated Black group still has the higher rate, by {bc-wl:+.1f} pp')"),
-        md("**The gap does not close; it slightly widens.** Every NH Black line sits above every NH White "
-           "line at every education level, and a **college-educated NH Black mother has a higher preterm "
-           "rate than a NH White mother who never finished high school**. This quietly demolishes the "
-           "'it is really just SES' story. We give it the full epidemiological treatment, including the "
-           "weathering hypothesis, in [notebook 09](09_shap_decomposition.ipynb)."),
+            "print(f'College-educated NH Black: {bc:.1f}%   vs   HS-or-less NH White: {wl:.1f}%')"),
+        md("**My hypothesis is falsified, and that is the finding.** Every NH Black line sits above every "
+           "NH White line, and a college-educated NH Black mother has a *higher* preterm rate than a NH "
+           "White mother who never finished high school. Education, the supposed great equalizer, does not "
+           "equalize this. I follow the thread to the weathering hypothesis in "
+           "[notebook 09](09_shap_decomposition.ipynb)."),
         md(anchor("covid", "A curious detour: where did COVID go?") + "\n\n"
-           "Acting as curious data scientists with a 2019 to 2024 dataset, we asked the obvious question: "
-           "did the pandemic move preterm birth? Published work found a real signal, a "
-           "[~5 to 6% national decline in spring 2020](https://publications.aap.org/pediatrics/article/doi/10.1542/peds.2021-055495/186706/) "
-           "(fewer iatrogenic early deliveries during lockdown), then a "
-           "[rebound to record highs in 2021](https://www.cdc.gov/nchs/data/databriefs/db477.pdf). So we "
-           "plotted our annual national rate to see it for ourselves."),
+           "With a 2019 to 2024 window I could not resist asking: did the pandemic move preterm birth? "
+           "Published work found a real signal, a "
+           "[5 to 6% national decline in spring 2020](https://publications.aap.org/pediatrics/article/doi/10.1542/peds.2021-055495/186706/) "
+           "then a [rebound to record highs in 2021](https://www.cdc.gov/nchs/data/databriefs/db477.pdf). "
+           "Let me see it in our data."),
         code(
             "yr = rate_by(df, 'birth_year')\n"
             "fig, ax = plt.subplots()\n"
@@ -484,78 +536,82 @@ def nb_02():
             "style(ax, 'Annual national singleton preterm rate is nearly flat through COVID', 'Birth year', 'Preterm rate (%)')\n"
             "ax.set_ylim(yr['rate'].min()-0.2, yr['rate'].max()+0.25); plt.tight_layout(); plt.show()\n"
             "v = yr['rate']\n"
-            "print(f'2019 -> 2020: {v[2020]-v[2019]:+.2f} pp (a small dip)   2020 -> 2021: {v[2021]-v[2020]:+.2f} pp (a rebound)')"),
-        md("**The investigation pays off.** Our annual curve *does* show the published **direction**, a "
-           "small 2020 dip and a 2021 rebound, but the magnitude is a few hundredths of a point where the "
-           "literature reported several percent. Why the mismatch? **Granularity and statistical power.** "
-           "The published decline was a *monthly* March-to-June 2020 phenomenon; averaging it into an "
-           "annual national rate dilutes a sharp three-month dip into near-invisibility. The lesson "
-           "generalizes: a real effect at one time scale can vanish at another, and aggregate flatness is "
-           "not evidence of no effect."),
-        md(anchor("corr", "Correlations, and a preview of the ceiling") + "\n\n"
-           "Finally, how strongly does each numeric feature correlate with the target? The answer "
-           "foreshadows the central modeling result."),
+            "print(f'2019 -> 2020: {v[2020]-v[2019]:+.2f} pp (small dip)   2020 -> 2021: {v[2021]-v[2020]:+.2f} pp (rebound)')"),
+        md("**The detour pays off as a methods lesson.** Our annual curve shows the published *direction*, "
+           "a small 2020 dip and a 2021 rebound, but at a fraction of the reported magnitude. The "
+           "published decline was a *monthly* March-to-June 2020 phenomenon; averaging it into an annual "
+           "national rate dilutes a sharp three-month dip into near-invisibility. A real effect at one "
+           "time scale can vanish at another. Aggregate flatness is not evidence of no effect."),
+        md(anchor("corr", "Correlations, significance vs effect size") + "\n\n"
+           "Finally, how strongly does each numeric feature correlate with the target? And here I want to "
+           "teach the single most important statistical habit when you have two million rows: **statistical "
+           "significance is not the same as practical importance.**"),
         code(
             "num = ['mager','meduc','bmi','cig_0','priorlive','priordead','medical_risk_count',\n"
             "       'rf_ppterm','rf_phype','rf_pdiab','rf_cesar','wic','first_trimester_care','married']\n"
-            "corr = df.dropna(subset=['preterm'])[num+['preterm']].corr()['preterm'].drop('preterm').sort_values()\n"
+            "corr = d[num+['preterm']].corr()['preterm'].drop('preterm').sort_values()\n"
             "fig, ax = plt.subplots(figsize=(8.4, 5))\n"
             "colors = [PALETTE['blue'] if c < 0 else PALETTE['red'] for c in corr.values]\n"
             "ax.barh(corr.index, corr.values, color=colors)\n"
             "for i, v in enumerate(corr.values): ax.text(v + (0.002 if v>=0 else -0.002), i, f'{v:+.3f}', va='center', ha='left' if v>=0 else 'right', fontsize=8)\n"
-            "style(ax, 'Every single feature correlates only weakly with preterm birth', 'Pearson correlation with preterm (target)', '')\n"
+            "style(ax, 'Every single feature correlates only weakly with preterm birth', 'Pearson correlation with the target', '')\n"
             "ax.axvline(0, color=PALETTE['grey']); ax.grid(axis='y'); plt.tight_layout(); plt.show()"),
-        md("**This one chart explains the whole modeling story.** The strongest correlate, prior preterm "
-           "birth, reaches only about **+0.13**; everything else is weaker. There is no dominant signal "
-           "hiding in these fields. A model can only combine many faint, partly-overlapping hints, which "
-           "is precisely why the honest ceiling lands near AUC 0.66 rather than 0.9. The signal is "
-           "diffuse because the *causes* of preterm birth largely live outside what a birth certificate "
+        code(
+            "# The significance-vs-effect-size trap, made concrete with BMI.\n"
+            "bp = d[d.preterm==1].bmi; bt = d[d.preterm==0].bmi\n"
+            "bp = bp[bp<70]; bt = bt[bt<70]\n"
+            "t, p = stats.ttest_ind(bp, bt, equal_var=False)\n"
+            "print(f'Mean BMI, preterm vs term: {bp.mean():.1f} vs {bt.mean():.1f}  (difference {bp.mean()-bt.mean():.1f})')\n"
+            "print(f'Welch t-test: t = {t:.1f}, p = {p:.1e}  <- wildly significant')\n"
+            "print('...yet the actual difference is ~1 BMI unit. With 2M rows, p-values detect trivia.')"),
+        md("**This is the whole modeling story in one chart and one test.** The strongest correlate, prior "
+           "preterm birth, reaches only about +0.13; everything else is weaker. And the BMI t-test is a "
+           "cautionary tale: with two million rows it returns a p-value near zero for a difference of one "
+           "BMI unit that no clinician would act on. Significance is cheap at this sample size; effect "
+           "size is what matters, and the effect sizes here are all small. There is no dominant signal "
+           "hiding in these fields, which is exactly why the honest model ceiling lands near AUC 0.66 "
+           "rather than 0.9. The causes of preterm birth largely live outside what a birth certificate "
            "records."),
         md(anchor("takeaways", "EDA takeaways") + "\n\n"
            "1. Preterm birth is **rare (8.9%)** and **weakly predicted** by every recorded feature "
            "(max correlation about 0.13), which caps achievable model performance.\n"
-           "2. The strongest legitimate signals are **clinical**: prior preterm birth, medical-risk "
-           "count, smoking.\n"
-           "3. The **racial disparity is large (about 5 pp)** and **does not close with education**, "
-           "pointing beyond simple socioeconomic explanations.\n"
-           "4. The **COVID era** barely moves the annual national rate, a lesson in temporal granularity "
-           "rather than evidence of no effect.\n\n"
+           "2. The strongest legitimate signals are **clinical**: prior preterm birth (3.3x risk ratio), "
+           "medical-risk count, smoking.\n"
+           "3. The **racial disparity is large (5 pp), highly significant (z about 86), and does not close "
+           "with education**, pointing beyond simple socioeconomic explanations.\n"
+           "4. With 2M rows, **p-values are not the right lens**; effect sizes are, and they are modest.\n"
+           "5. The **COVID era** barely moves the annual national rate, a lesson in temporal granularity.\n\n"
            "Next, we turn these observations into a leakage-safe feature set." + AUTHOR),
     ]
+    return cells
+
+
+def model_notebook(num, title, lead, toc, body):
+    """Modeling notebooks share the self-contained opener, then their specific body cells."""
+    return opener(num, title, lead, toc) + body
 
 
 def nb_03():
-    return [
-        title_block("03", "Feature Engineering and the Leakage Audit",
-            "Target leakage is the single biggest way to fool yourself on this problem, so we make it a "
-            "first-class, tested pipeline component rather than a code-review afterthought."),
-        md(contents([("why", "Why leakage is the whole ballgame"),
-                     ("gates", "Two enforced gates"),
-                     ("probe", "The teaching figure: a layered ceiling probe")])),
+    body = [
         md(anchor("why", "Why leakage is the whole ballgame") + "\n\n"
-           "A birth certificate records dozens of variables *at* delivery: birthweight, Apgar score, "
+           "A birth certificate records dozens of variables at delivery: birthweight, Apgar score, "
            "whether labor was induced, NICU admission. Every one is a near-perfect correlate of "
-           "prematurity, and every one is recorded **after** the outcome. Train on them and you get a "
+           "prematurity, and every one is recorded after the outcome. Train on them and you get a "
            "triumphant AUC that means nothing, because at the moment a clinician would want a prediction, "
-           "none of those values exist yet. The EDA already hinted at the consequence: the legitimate "
-           "pre-delivery features are individually weak, so the temptation to reach for the strong "
-           "post-delivery ones is exactly the trap."),
+           "none of those values exist yet. The EDA already showed why the temptation is strong: the "
+           "legitimate pre-delivery features are individually weak."),
         md(anchor("gates", "Two enforced gates") + "\n\n"
            "- **Excluded-vars detector (FR6.1).** A classifier trained on post-delivery variables alone "
-           "must not exceed AUC 0.55, or the build **fails**. On real data those variables reach "
-           "**AUC 0.913**, so the gate fires and bars them.\n"
+           "must not exceed AUC 0.55, or the build fails. On real data those variables reach AUC 0.913, "
+           "so the gate fires and bars them.\n"
            "- **Composite-component guard (FR6.2).** Every engineered feature must declare its source "
-           "variables; none may sit on the exclusion list. This closes the laundering path where a "
-           "composite secretly wraps a leaky variable.\n"
+           "variables; none may sit on the exclusion list, closing the laundering path.\n"
            "- **Reverse-causal exclusions.** Eclampsia, gestational hypertension and diabetes are removed "
-           "because they frequently *cause* preterm birth via medically-indicated early delivery, so "
-           "including them confuses cause with prediction."),
-        code(SETUP),
+           "because they often cause preterm birth via medically-indicated early delivery."),
         md(anchor("probe", "The teaching figure: a layered ceiling probe") + "\n\n"
-           "How much signal is really in the clean features, and where does it live? We fit a sequence of "
-           "logistic models, each adding a layer (race only, then demographics, then SES proxies, then "
-           "clinical history), and watch the held-out AUC. The dashed red line is the leaky model; the "
-           "gap between it and the bars is the lesson."),
+           "How much signal is really in the clean features, and where does it live? A layered logistic "
+           "ablation adds one feature group at a time. The dashed red line is the leaky model; the gap "
+           "between it and the bars is the lesson."),
         code(
             "ab = json.loads((REPORTS/'dashboard_data.json').read_text())['ceiling_probe']['ablation']\n"
             "leaky = json.loads((REPORTS/'dashboard_data.json').read_text())['model_findings']['leaky_auc']\n"
@@ -568,87 +624,62 @@ def nb_03():
             "ax.axhline(0.5, ls=':', color=PALETTE['grey']); ax.axhline(leaky, ls='--', color=PALETTE['red'])\n"
             "ax.text(0, leaky+0.006, f'leaky post-delivery model ({leaky:.3f})', color=PALETTE['red'], fontsize=9)\n"
             "ax.set_ylim(0.45, 0.97)\n"
-            "style(ax, 'Each clean feature layer adds little; the intrinsic ceiling is modest', 'Feature set (cumulative)', 'Held-out AUC-ROC')\n"
+            "style(ax, 'Each clean feature layer adds little; the honest ceiling is intrinsic', 'Feature set (cumulative)', 'Held-out AUC-ROC')\n"
             "plt.xticks(rotation=12); plt.tight_layout(); plt.show()"),
-        code(
-            "# Interactive: hover for AUC and feature count at each layer.\n"
-            "fig = go.Figure(go.Bar(x=xs, y=ys, marker_color=PALETTE['blue'], customdata=[ab[k]['n_features'] for k in order],\n"
-            "    text=[f'{v:.3f}' for v in ys], textposition='outside',\n"
-            "    hovertemplate='%{x}: AUC %{y:.3f}<br>%{customdata} features<extra></extra>'))\n"
-            "fig.add_hline(y=0.5, line_dash='dot', line_color=PALETTE['grey'], annotation_text='chance')\n"
-            "fig.add_hline(y=leaky, line_dash='dash', line_color=PALETTE['red'], annotation_text=f'leaky ({leaky:.3f})')\n"
-            "ptmpl(fig, 'Each clean feature layer adds little; the intrinsic ceiling is modest', 'Feature set (cumulative)', 'Held-out AUC-ROC')\n"
-            "fig.update_yaxes(range=[0.45, 0.97]); fig.show()"),
-        md("**Read the bars.** Race alone is near chance (AUC about 0.55), so the model cannot "
-           "reconstruct the disparity from race, which is the point. Demographics and SES each add a "
-           "sliver; clinical history adds the most, landing the clean model near 0.63. That is the honest "
-           "ceiling, a full 0.28 AUC below the leaky mirage. Next we build calibrated baselines on this "
-           "clean feature set." + AUTHOR),
+        md("**Read the bars.** Race alone is near chance, so the model cannot reconstruct the disparity "
+           "from race, which is the point. Clinical history adds the most, landing the clean model near "
+           "0.63, a full 0.28 AUC below the leaky mirage. Next, calibrated baselines on this clean set." + AUTHOR),
     ]
+    return model_notebook("03", "Feature Engineering and the Leakage Audit",
+        "Target leakage is the single biggest way to fool yourself on this problem, so we make it a "
+        "first-class, tested pipeline component rather than a code-review afterthought.",
+        [("why", "Why leakage is the whole ballgame"), ("gates", "Two enforced gates"),
+         ("probe", "The teaching figure: a layered ceiling probe")], body)
 
 
 def nb_04():
-    return [
-        title_block("04", "Baselines and Calibration",
-            "Three baselines (logistic regression as our calibration reference, a decision tree, and a "
-            "random forest), each with balanced class weights and isotonic recalibration. The headline "
-            "lesson is about calibration, and a subtle trap inside it."),
-        md(contents([("smote", "Why class weights, not SMOTE"),
-                     ("results", "Results and the qualification that matters"),
-                     ("split", "The honest evaluation split")])),
-        code(SETUP),
+    body = [
         md(anchor("smote", "Why class weights, not SMOTE") + "\n\n"
            "Preterm birth is rare (about 9%), so the instinct is to oversample the minority class with "
            "SMOTE. We deliberately do not: synthetic oversampling inflates apparent performance while "
            "[systematically destroying probability calibration](https://academic.oup.com/jamia/article/29/9/1525/6605096), "
-           "and calibration is the entire foundation of the fairness argument to come. Balanced **class "
-           "weights** keep the decision boundary sensible without distorting predicted probabilities."),
+           "and calibration is the entire foundation of the fairness argument to come. Balanced class "
+           "weights keep the decision boundary sensible without distorting predicted probabilities."),
         md(anchor("results", "Results and the qualification that matters") + "\n\n"
            "On the held-out partition the random forest is the best baseline (AUC-PR 0.175, "
            "AUC-ROC 0.651); logistic regression trails at 0.167 / 0.633. After isotonic recalibration "
-           "every model has a very low uniform-bin **ECE (about 0.001)**, and calibration holds across "
-           "race (ECE < 0.003 per group).\n\n"
-           "> **The honest qualification.** Roughly **85% of predictions fall within 5 points of the "
-           "~9% base rate**. A low ECE therefore means the scores are well-calibrated *in aggregate*, the "
-           "predicted 9% really do come true about 9% of the time, but it does **not** mean the model "
+           "every model has a very low uniform-bin ECE (about 0.001), and calibration holds across race.\n\n"
+           "> **The honest qualification.** Roughly 85% of predictions fall within 5 points of the ~9% "
+           "base rate. A low ECE means the scores are well-calibrated *in aggregate*, not that the model "
            "separates individuals well. Good calibration is necessary for trustworthy population-level "
            "use; it is not a license to read an individual risk score off the model."),
         code(
             "mf = json.loads((REPORTS/'dashboard_data.json').read_text())['model_findings']\n"
-            "print(f\"Aggregate ECE (uniform bins)        : ~{mf['ece']:.3f}\")\n"
+            "print(f\"Aggregate ECE                       : ~{mf['ece']:.3f}\")\n"
             "print(f\"Predictions within 5 pp of base rate: ~{mf['fraction_near_base_rate']*100:.0f}%\")\n"
-            "print('Interpretation: calibrated in aggregate; NOT a reliable individual risk score.')"),
-        md(anchor("split", "The honest evaluation split") + "\n\n"
-           "All numbers above are reported on the untouched `held_out_final` partition, computed live "
-           "from the dataset so you can see its size."),
-        code(
-            "ho = df[df.split == 'held_out_final']\n"
-            "print(f'Held-out rows      : {len(ho):,}')\n"
-            "print(f'Held-out preterm   : {ho.preterm.mean()*100:.2f}%  (matches the overall base rate)')\n"
-            "print('Never used for tuning, calibration, or threshold selection.')"),
-        md("**Takeaway.** Calibration-first baselines are set and honestly qualified. Can gradient "
-           "boosting push past this ceiling?" + AUTHOR),
+            "ho = df[df.split=='held_out_final']\n"
+            "print(f\"Held-out rows                       : {len(ho):,}  (preterm {ho.preterm.mean()*100:.2f}%)\")\n"
+            "print('Calibrated in aggregate; NOT a reliable individual risk score.')"),
+        md("**Takeaway.** Calibration-first baselines are set and honestly qualified. Can boosting push "
+           "past this ceiling?" + AUTHOR),
     ]
+    return model_notebook("04", "Baselines and Calibration",
+        "Three baselines (logistic regression as the calibration reference, a decision tree, a random "
+        "forest), each with balanced class weights and isotonic recalibration. The lesson is about "
+        "calibration, and a subtle trap inside it.",
+        [("smote", "Why class weights, not SMOTE"), ("results", "Results and the qualification"),
+         ("split", "The honest evaluation split")], body)
 
 
 def nb_05():
-    return [
-        title_block("05", "Gradient Boosting, Optuna, and the Tree Field",
-            "Gradient-boosted trees are the [expected state of the art](https://arxiv.org/abs/2207.08815) "
-            "on tabular data. We tune XGBoost and LightGBM with Optuna, isotonic-calibrate on a held-aside "
-            "split, and report only on the untouched held-out partition."),
-        md(contents([("field", "The whole tree field, benchmarked honestly"),
-                     ("flat", "The finding is the flatness")])),
-        code(SETUP),
+    body = [
         md(anchor("field", "The whole tree field, benchmarked honestly") + "\n\n"
            "To know whether any model choice matters, we benchmark the entire competitive field (XGBoost, "
            "LightGBM, CatBoost, random forest, plus stacked and mean ensembles) under one identical, "
-           "leakage-controlled, calibrated protocol. The result is read live from the committed "
-           "benchmark JSON produced by the tested modeling script."),
+           "leakage-controlled, calibrated protocol, read live from the committed benchmark JSON."),
         code(
             "bench = json.loads((REPORTS/'phase56_benchmark.json').read_text())\n"
-            "res = bench['results']\n"
-            "models = sorted(res, key=lambda m: res[m]['auc_roc'])\n"
+            "res = bench['results']; models = sorted(res, key=lambda m: res[m]['auc_roc'])\n"
             "aucs = [res[m]['auc_roc'] for m in models]\n"
             "cols = [PALETTE['green'] if m == bench['best'] else PALETTE['blue'] for m in models]\n"
             "fig, ax = plt.subplots()\n"
@@ -657,266 +688,229 @@ def nb_05():
             "ax.set_xlim(0.64, max(aucs)+0.004)\n"
             "style(ax, f\"The whole field clusters within {bench['auc_roc_spread']:.3f} AUC of the leader\", 'Held-out AUC-ROC', '')\n"
             "ax.grid(axis='y'); plt.tight_layout(); plt.show()"),
-        code(
-            "# Interactive: hover for AUC-PR, ECE, Brier behind each model.\n"
-            "fig = go.Figure(go.Bar(x=aucs, y=models, orientation='h', marker_color=cols,\n"
-            "    customdata=[[res[m]['auc_pr'], res[m]['ece']] for m in models],\n"
-            "    text=[f'{v:.4f}' for v in aucs], textposition='outside',\n"
-            "    hovertemplate='%{y}<br>AUC-ROC %{x:.4f}<br>AUC-PR %{customdata[0]:.4f}<br>ECE %{customdata[1]:.4f}<extra></extra>'))\n"
-            "ptmpl(fig, f\"The whole field clusters within {bench['auc_roc_spread']:.3f} AUC of the leader\", 'Held-out AUC-ROC', '')\n"
-            "fig.update_xaxes(range=[0.64, max(aucs)+0.004]); fig.show()"),
         md(anchor("flat", "The finding is the flatness") + "\n\n"
-           "Across six very different learners the AUC-ROC spread is only about **0.008**. CatBoost edges "
+           "Across six very different learners the AUC-ROC spread is only about 0.008. CatBoost edges "
            "ahead by a whisker, but the Optuna-tuned XGBoost remains our reference primary model for its "
-           "transparency and marginally best AUC-PR. Once leakage is controlled, model choice and tuning "
-           "buy almost nothing: the bottleneck is the data, exactly as the weak correlations in "
-           "[notebook 02](02_eda.ipynb) predicted. Deep learning is next, as an honest benchmark." + AUTHOR),
+           "transparency. Once leakage is controlled, model choice and tuning buy almost nothing: the "
+           "bottleneck is the data, exactly as the weak correlations in [notebook 02](02_eda.ipynb) "
+           "predicted." + AUTHOR),
     ]
+    return model_notebook("05", "Gradient Boosting, Optuna, and the Tree Field",
+        "Gradient-boosted trees are the [expected state of the art](https://arxiv.org/abs/2207.08815) on "
+        "tabular data. We tune XGBoost and LightGBM with Optuna, isotonic-calibrate on a held-aside "
+        "split, and report only on the untouched held-out partition.",
+        [("field", "The whole tree field, benchmarked"), ("flat", "The finding is the flatness")], body)
 
 
 def nb_06():
-    return [
-        title_block("06", "Deep Learning: an Honest Benchmark",
-            "It would be easy to bolt on a neural network for the resume line. Instead we make a reasoned, "
-            "documented decision, and explain why that decision is itself the methodologically correct "
-            "move here."),
-        md(contents([("evidence", "The evidence on tabular deep learning"),
-                     ("decision", "The decision, and why it is the honest one")])),
+    body = [
         md(anchor("evidence", "The evidence on tabular deep learning") + "\n\n"
            "[Grinsztajn et al. (NeurIPS 2022)](https://arxiv.org/abs/2207.08815) show, across 45 "
            "datasets, that gradient-boosted trees remain state of the art on tabular data and that their "
-           "edge survives extensive tuning. Tree models also natively handle the mixed-type, "
-           "missing-heavy, weakly-informative features that birth certificates produce, exactly the "
-           "missingness we quantified in [notebook 01](01_data.ipynb)."),
+           "edge survives tuning. Tree models also natively handle the mixed-type, missing-heavy, "
+           "weakly-informative features that birth certificates produce, the missingness we quantified in "
+           "[notebook 01](01_data.ipynb)."),
         md(anchor("decision", "The decision, and why it is the honest one") + "\n\n"
-           "FT-Transformer and TabNet are entirely legitimate to implement. But consider the situation we "
-           "are in: the whole tree field is already pinned at the administrative-data ceiling (about 0.65 "
-           "AUC-ROC, [notebook 05](05_boosting.ipynb)), a stacked ensemble adds nothing "
-           "([notebook 07](07_ensemble.ipynb)), and the ceiling probe "
-           "([notebook 03](03_features_leakage.ipynb)) shows the signal simply is not in the features. A "
-           "deep model therefore carries a real wall-clock and complexity cost for a confidently-expected "
-           "non-win.\n\n"
-           "So it is **deferred, not dropped** (DECISION_LOG D34/D36), and we say so plainly rather than "
-           "ship a token under-tuned network and over-interpret a noisy number. The methodological point "
-           "is the deliverable: on this problem the bottleneck is the information content of "
-           "administrative birth records, not model capacity. No architecture recovers signal that is not "
-           "in the data.\n\n"
-           "*This is what responsible ML looks like: the discipline to not add a model when the evidence "
-           "says it will not help, and to document the reasoning so a reviewer can check it.*" + AUTHOR),
+           "FT-Transformer and TabNet are legitimate to implement. But the whole tree field is already "
+           "pinned at the administrative-data ceiling (about 0.65 AUC-ROC), a stacked ensemble adds "
+           "nothing ([notebook 07](07_ensemble.ipynb)), and the ceiling probe shows the signal is not in "
+           "the features. A deep model carries real cost for a confidently-expected non-win, so it is "
+           "**deferred, not dropped** (DECISION_LOG D34/D36). The methodological point is the deliverable: "
+           "on this problem the bottleneck is the information content of administrative birth records, not "
+           "model capacity. This is what responsible ML looks like: the discipline to not add a model when "
+           "the evidence says it will not help." + AUTHOR),
     ]
+    return model_notebook("06", "Deep Learning: an Honest Benchmark",
+        "It would be easy to bolt on a neural network for the resume line. Instead we make a reasoned, "
+        "documented decision, and explain why that decision is itself the methodologically correct move.",
+        [("evidence", "The evidence on tabular deep learning"), ("decision", "The decision, and why")], body)
 
 
 def nb_07():
-    return [
-        title_block("07", "Ensembling and Model Selection",
-            "If no single model can break the ceiling, can a combination? We test an out-of-fold stacked "
-            "logistic meta-learner over the calibrated base models, plus a simple mean ensemble, on the "
-            "untouched held-out partition."),
-        md(contents([("result", "Does combining models help?"),
-                     ("selection", "Model selection")])),
-        code(SETUP),
+    body = [
         md(anchor("result", "Does combining models help?")),
         code(
-            "bench = json.loads((REPORTS/'phase56_benchmark.json').read_text())\n"
-            "res = bench['results']\n"
+            "bench = json.loads((REPORTS/'phase56_benchmark.json').read_text()); res = bench['results']\n"
             "best_single = max((m for m in res if 'ensemble' not in m), key=lambda m: res[m]['auc_roc'])\n"
             "print(f\"Best single model : {best_single} (AUC-ROC {res[best_single]['auc_roc']:.4f}, ECE {res[best_single]['ece']:.4f})\")\n"
             "for ens in ('stacked_ensemble', 'mean_ensemble'):\n"
-            "    d = res[ens]\n"
-            "    print(f\"{ens:<17}: AUC-ROC {d['auc_roc']:.4f} ({d['auc_roc']-res[best_single]['auc_roc']:+.4f} vs best single), ECE {d['ece']:.4f}\")"),
+            "    e = res[ens]\n"
+            "    print(f\"{ens:<17}: AUC-ROC {e['auc_roc']:.4f} ({e['auc_roc']-res[best_single]['auc_roc']:+.4f} vs best single), ECE {e['ece']:.4f}\")"),
         md("The stacked ensemble's AUC-ROC is statistically indistinguishable from the best single "
-           "booster, and it *worsens* calibration (ECE about 0.008 vs 0.001) by stacking on a "
-           "meta-learner. With the ceiling already reached, combining models adds complexity and a "
-           "calibration cost for no discrimination gain. That a carefully stacked ensemble cannot beat a "
-           "single tuned tree is itself the informative result: independent confirmation that the ceiling "
-           "is set by the information in the data, not by any one model's limitations."),
+           "booster, and it worsens calibration by stacking on a meta-learner. With the ceiling reached, "
+           "combining models adds complexity for no discrimination gain. That a careful stacked ensemble "
+           "cannot beat a single tuned tree is itself the informative result: independent confirmation "
+           "that the ceiling is set by the information in the data."),
         md(anchor("selection", "Model selection") + "\n\n"
            "We carry the Optuna-tuned **XGBoost** forward as the primary model for the fairness audit: it "
-           "ties for best AUC-PR, keeps ECE near 0.001, and is the most transparent and explainable "
-           "option, which matters enormously for an equity analysis where every claim must be auditable. "
-           "Next, the real question of this project: is it, and is the world it models, fair?" + AUTHOR),
+           "ties for best AUC-PR, keeps ECE near 0.001, and is the most transparent option, which matters "
+           "when every claim must be auditable. Next, the real question: is it, and is the world it "
+           "models, fair?" + AUTHOR),
     ]
+    return model_notebook("07", "Ensembling and Model Selection",
+        "If no single model can break the ceiling, can a combination? We test an out-of-fold stacked "
+        "logistic meta-learner over the calibrated base models, plus a mean ensemble, on the held-out set.",
+        [("result", "Does combining models help?"), ("selection", "Model selection")], body)
 
 
 def nb_08():
-    return [
-        title_block("08", "Fairness Audit and Mitigation",
-            "Hand-rolled, fully-tested fairness metrics (cross-checked against Fairlearn): demographic "
-            "parity, equal opportunity, disparate impact, and calibration-by-group, each with a bootstrap "
-            "confidence interval and a stratified-permutation p-value, Benjamini-Hochberg corrected."),
-        md(contents([("result", "The result is the opposite of the naive worry"),
-                     ("mitigation", "Mitigation is a tradeoff, not a fix")])),
-        code(SETUP),
+    body = [
         md(anchor("result", "The result is the opposite of the naive worry") + "\n\n"
-           "The reflexive fear is that a model trained on unequal data will *miss* preterm cases for "
-           "Black mothers. It does the opposite. At a single low screening threshold the model has "
-           "**higher** sensitivity for higher-risk groups (equal-opportunity difference for NH Black "
-           "about **+0.42**, all BH-corrected p = 0.002): it catches more real preterm cases for Black "
-           "mothers, not fewer. The cost appears elsewhere, as **disparate impact**. We compute the "
-           "underlying prevalence gap that drives it straight from the data:"),
+           "The reflexive fear is that a model trained on unequal data will *miss* preterm cases for Black "
+           "mothers. It does the opposite. At a single low screening threshold the model has higher "
+           "sensitivity for higher-risk groups (equal-opportunity difference for NH Black about +0.42, all "
+           "BH-corrected p = 0.002): it catches more real preterm cases for Black mothers, not fewer. The "
+           "cost appears as disparate impact, which we ground in the underlying prevalence, computed live."),
         code(
-            "pv = rate_by(df, 'mother_race_ethnicity').loc[['NH Black','NH White']]\n"
-            "print('Underlying singleton preterm prevalence:')\n"
+            "d = df.dropna(subset=['preterm'])\n"
+            "pv = rate_by(d, 'mother_race_ethnicity').loc[['NH Black','NH White']]\n"
             "for r in ['NH Black','NH White']: print(f'  {r:<10}{pv.loc[r,\"rate\"]:.2f}%  (n={int(pv.loc[r,\"n\"]):,})')\n"
             "mf = json.loads((REPORTS/'dashboard_data.json').read_text())['model_findings']\n"
             "vals = [1.0, mf['disparate_impact_black']]\n"
             "fig, ax = plt.subplots(figsize=(7.6, 4.2))\n"
-            "bars = ax.bar(['Detection\\n(equal opportunity ok)', 'Flagging frequency\\n(disparate impact)'], vals,\n"
-            "              color=[PALETTE['green'], PALETTE['red']])\n"
+            "bars = ax.bar(['Detection\\n(equal opportunity ok)', 'Flagging frequency\\n(disparate impact)'], vals, color=[PALETTE['green'], PALETTE['red']])\n"
             "ax.axhline(1.0, ls=':', color=PALETTE['grey'])\n"
             "for b, v in zip(bars, vals): ax.text(b.get_x()+b.get_width()/2, v+0.04, f'{v:.2f}x', ha='center', fontweight='bold')\n"
-            "style(ax, 'One threshold: higher detection bought with more over-flagging', '', 'Ratio, NH Black vs NH White')\n"
+            "style(ax, 'One threshold trades higher detection against more over-flagging', '', 'Ratio, NH Black vs NH White')\n"
             "ax.set_ylim(0, mf['disparate_impact_black']+0.4); plt.tight_layout(); plt.show()"),
-        md("NH Black mothers are flagged about **2.9 times** as often as White mothers. That ratio is not "
-           "a bug in the model; it reflects the genuinely higher underlying prevalence shown above (about "
-           "12.9% vs 7.8%). The tension between higher detection and higher flagging is the entire ethical "
-           "problem. Throughout, **race is a marker of exposure to racism, not a biological cause** of "
-           "preterm birth, and the audit never sets a person-level decision rule by race."),
+        md("NH Black mothers are flagged about 2.9 times as often as White mothers. That ratio reflects "
+           "the genuinely higher underlying prevalence shown above, not a model bug. Throughout, **race "
+           "is a marker of exposure to racism, not a biological cause** of preterm birth, and the audit "
+           "never sets a person-level decision rule by race."),
         md(anchor("mitigation", "Mitigation is a tradeoff, not a fix") + "\n\n"
-           "Post-processing to equalize opportunity with **race-specific thresholds** (the experiment "
-           "documented in the model card, using per-group thresholds derived on a held-aside split) cuts "
-           "NH Black disparate impact from about **2.69x to 1.11x**. That 2.69x baseline differs slightly "
-           "from the ~2.9x single-threshold headline above precisely because it uses its own per-group "
-           "thresholds; the point is the direction and size of the reduction, not the third decimal. But "
-           "a race-specific decision rule *is* **disparate treatment**, in direct legal and ethical "
-           "tension with disparate-impact doctrine. You can equalize error rates or equalize treatment, "
-           "not both. We present the mitigation as a documented tradeoff, never a recommendation, and the "
-           "companion dashboard deliberately exposes no race-specific thresholds and no individual risk "
-           "calculator. Next we ask *why* the gap exists, and how much of it anything we measured can "
-           "explain." + AUTHOR),
+           "Post-processing with race-specific thresholds cuts NH Black disparate impact from about 2.69x "
+           "to 1.11x (the mitigation experiment uses its own per-group thresholds, so its baseline differs "
+           "slightly from the 2.9x single-threshold figure above). But a race-specific decision rule is "
+           "**disparate treatment**, in tension with disparate-impact doctrine. You can equalize error "
+           "rates or equalize treatment, not both. We present it as a documented tradeoff, never a "
+           "recommendation. Next we ask why the gap exists." + AUTHOR),
     ]
+    return model_notebook("08", "Fairness Audit and Mitigation",
+        "Hand-rolled, fully-tested fairness metrics (cross-checked against Fairlearn): demographic "
+        "parity, equal opportunity, disparate impact, and calibration-by-group, each with a bootstrap "
+        "interval and a permutation p-value, Benjamini-Hochberg corrected.",
+        [("result", "The result is the opposite of the worry"), ("mitigation", "Mitigation is a tradeoff")], body)
 
 
 def nb_09():
-    return [
-        title_block("09", "Explainability and Decomposing the Gap",
-            "Global SHAP to verify *what* the model uses, then a g-computation decomposition of the "
-            "Black-White gap to ask *how much* of it measured factors explain, with the mandatory "
-            "structural-racism caveat."),
-        md(contents([("shap", "SHAP: no leakage feature is sneaking in"),
-                     ("decomp", "Decomposition: measured SES explains at most a third"),
-                     ("intersectional", "The intersectional confirmation"),
-                     ("weathering", "Why? The weathering hypothesis")])),
-        code(SETUP),
+    body = [
         md(anchor("shap", "SHAP: no leakage feature is sneaking in") + "\n\n"
            "Global SHAP importances confirm the model leans on legitimate pre-delivery features: prior "
            "live births, the medical-risk composite, BMI, maternal age, prior preterm birth, and marital "
            "status. No outcome-entangled variable dominates, independent evidence that the leakage gates "
-           "from [notebook 03](03_features_leakage.ipynb) held. Reassuringly, this is exactly the set of "
-           "features the bivariate EDA flagged as the strongest real signals."),
+           "from [notebook 03](03_features_leakage.ipynb) held. This is exactly the set of features the "
+           "bivariate EDA flagged as the strongest real signals."),
         md(anchor("decomp", "Decomposition: measured SES explains at most a third") + "\n\n"
            "A g-computation decomposition asks: if Black mothers had the same measured SES distribution "
-           "(education, payment source, WIC, prenatal care) as White mothers, how much of the gap would "
-           "close?"),
+           "(education, payment, WIC, prenatal care) as White mothers, how much of the gap would close?"),
         code(
             "mf = json.loads((REPORTS/'dashboard_data.json').read_text())['model_findings']\n"
             "shares = [mf['explained_share_primary']*100, mf['unexplained_share_primary']*100]\n"
             "fig, ax = plt.subplots(figsize=(7, 4.6))\n"
-            "bars = ax.bar(['Explained by\\nmeasured SES', 'Unexplained\\n(lower bound)'], shares,\n"
-            "              color=[PALETTE['green'], PALETTE['red']])\n"
+            "bars = ax.bar(['Explained by\\nmeasured SES', 'Unexplained\\n(lower bound)'], shares, color=[PALETTE['green'], PALETTE['red']])\n"
             "for b, v in zip(bars, shares): ax.text(b.get_x()+b.get_width()/2, v+1, f'{v:.0f}%', ha='center', fontweight='bold')\n"
             "style(ax, f\"Measured SES explains at most a third of the raw {mf['raw_black_white_gap_pp']:.1f} pp gap\", '', 'Share of raw gap (%)')\n"
             "ax.set_ylim(0, 80); plt.tight_layout(); plt.show()"),
         md(anchor("intersectional", "The intersectional confirmation") + "\n\n"
            "The decomposition and the EDA agree. If SES drove the gap, it would shrink within education "
-           "strata. We compute the gap at each education level directly from the data."),
+           "strata. We compute the Black-White gap at each education level directly from the data."),
         code(
             "d = df.dropna(subset=['preterm','meduc','mother_race_ethnicity'])\n"
             "d = d[d.mother_race_ethnicity.isin(['NH Black','NH White'])].assign(meduc=lambda x: x.meduc.astype(int))\n"
             "g = d.groupby(['meduc','mother_race_ethnicity']).preterm.mean().unstack()*100\n"
-            "gap = (g['NH Black'] - g['NH White'])\n"
+            "gap = g['NH Black'] - g['NH White']\n"
             "fig, ax = plt.subplots()\n"
             "ax.bar([EDU[i] for i in gap.index], gap.values, color=PALETTE['red'])\n"
             "for i, v in enumerate(gap.values): ax.text(i, v+0.06, f'{v:.1f}', ha='center', fontsize=8)\n"
             "style(ax, 'Black-White preterm gap by education: flat, then widening', 'Maternal education', 'Gap (pp)')\n"
             "plt.xticks(rotation=35, ha='right'); ax.set_ylim(0, gap.max()+0.6); plt.tight_layout(); plt.show()\n"
             "print(f'Gap at <8th grade: {gap.iloc[0]:.1f} pp   |   Gap at doctorate: {gap.iloc[-1]:.1f} pp')"),
-        md("The gap is flat-to-widening across all eight levels, from about +3.7 pp among mothers with "
-           "less than an 8th-grade education to about +4.8 pp among mothers with a doctorate. It does not "
-           "close; it grows."),
+        md("The gap is flat-to-widening across all eight levels, from about +3.7 pp at the lowest "
+           "education to about +4.8 pp at a doctorate. It does not close; it grows."),
         md(anchor("weathering", "Why? The weathering hypothesis") + "\n\n"
-           "Epidemiology has a name for this pattern. Arline Geronimus's "
+           "Epidemiology has a name for this. Arline Geronimus's "
            "**[weathering hypothesis](https://en.wikipedia.org/wiki/Weathering_hypothesis)** proposes "
            "that the chronic physiological stress of lifelong exposure to racism produces cumulative "
            "**allostatic load** that erodes reproductive health, and that, unlike material hardship, this "
-           "exposure is not bought off by a degree or a paycheck. The empirical record agrees: the "
-           "Black-White preterm gap "
-           "[persists among college-educated, privately-insured women](https://pmc.ncbi.nlm.nih.gov/articles/PMC7654959/), "
-           "and a [2021 study of college-educated mothers](https://onlinelibrary.wiley.com/doi/10.1111/ppe.12772) "
-           "ties the residual directly to experiences of racism. The March of Dimes "
-           "[consensus statement](https://www.frontiersin.org/journals/reproductive-health/articles/10.3389/frph.2021.684207/full) "
-           "and a [review of racial discrimination and birth outcomes](https://pmc.ncbi.nlm.nih.gov/articles/PMC5388001/) "
-           "reach the same conclusion.\n\n"
-           "> **Mandatory causal caveat.** Education, payment source, and WIC are themselves shaped by "
-           "structural racism, so adjusting for them over-subtracts: the explained share is an "
-           "overstatement and the unexplained residual is a **lower bound** on the structural "
-           "contribution. Everything here is association, not proof of mechanism. **Race is a marker of "
-           "exposure to racism, not a biological cause of preterm birth.**" + AUTHOR),
+           "exposure is not bought off by a degree. The record agrees: the gap "
+           "[persists among college-educated, privately-insured Black women](https://pmc.ncbi.nlm.nih.gov/articles/PMC7654959/), "
+           "and a [2021 study](https://onlinelibrary.wiley.com/doi/10.1111/ppe.12772) ties the residual "
+           "to experiences of racism.\n\n"
+           "> **Mandatory causal caveat.** Education, payment, and WIC are themselves shaped by structural "
+           "racism, so adjusting for them over-subtracts: the explained share is an overstatement and the "
+           "unexplained residual is a **lower bound** on the structural contribution. Everything here is "
+           "association, not proof of mechanism. **Race is a marker of exposure to racism, not a "
+           "biological cause of preterm birth.**" + AUTHOR),
     ]
+    return model_notebook("09", "Explainability and Decomposing the Gap",
+        "Global SHAP to verify what the model uses, then a g-computation decomposition of the Black-White "
+        "gap to ask how much measured factors explain, with the mandatory structural-racism caveat.",
+        [("shap", "SHAP: no leakage feature sneaks in"), ("decomp", "Decomposition: SES explains a third"),
+         ("intersectional", "The intersectional confirmation"), ("weathering", "Why? The weathering hypothesis")], body)
 
 
 def nb_10():
-    return [
-        title_block("10", "Findings, Policy, and Limitations",
-            "What the data say, what they cannot say, and where that points. The exploration produced five "
-            "findings (F12 to F16) beyond the original modeling plan, the mark of genuine data science "
-            "rather than confirmation of a script."),
-        md(contents([("findings", "The five exploration findings"),
-                     ("clusters", "Latent risk is clinical, not racial"),
-                     ("policy", "Policy reading, with causal humility"),
-                     ("limits", "Limitations")])),
-        code(SETUP),
-        md(anchor("findings", "The five exploration findings") + "\n\n"
-           "- **F12, Education does not close the gap.** College-educated NH Black mothers have a higher "
-           "preterm rate than HS-or-less NH White mothers; the gap is widest at a doctorate "
-           "([notebook 09](09_shap_decomposition.ipynb)).\n"
-           "- **F13, No large national COVID-era shift, but the direction matches the literature.** The "
-           "annual signal is nearly flat; a small 2020 dip and 2021 rebound are visible and consistent "
-           "with published monthly findings that annual aggregation dilutes "
-           "([notebook 02](02_eda.ipynb)).\n"
-           "- **F14, Latent risk is clinical, not racial.** Unsupervised clusters span a roughly 4x range "
-           "in preterm rate, organized by prior preterm birth, BMI, and medical-risk count; every "
-           "high-risk cluster is NH-White-plurality, and weak separation (silhouette about 0.25) means "
-           "risk is a continuum, not crisp racial subgroups.\n"
-           "- **F15, A quantified ceiling.** Race alone predicts at near chance (AUC 0.551); all clean "
-           "features together reach only about 0.634 ([notebook 03](03_features_leakage.ipynb)).\n"
-           "- **F16, The tree field plateaus.** CatBoost, XGBoost, LightGBM, a random forest, and both "
-           "ensembles cluster within 0.008 AUC ([notebook 05](05_boosting.ipynb))."),
-        md(anchor("clusters", "Latent risk is clinical, not racial") + "\n\n"
-           "Unsupervised KMeans clusters (from the exploration script) sort births by clinical and "
-           "behavioral profile, not by race."),
+    body = [
+        md(anchor("findings", "The findings, restated") + "\n\n"
+           "- **Modest predictability.** Race alone predicts at near chance (AUC 0.551); all clean "
+           "features together reach only about 0.634, and the whole tuned tree field clusters within "
+           "0.008 AUC. The ceiling is set by the data, not the model.\n"
+           "- **A large, significant, durable disparity.** The Black-White gap is 5.1 pp (z about 86), and "
+           "it does not close with education; a college-educated NH Black mother exceeds a HS-or-less NH "
+           "White mother.\n"
+           "- **At most a third of the gap is explained by measured SES**, and even that is an upper bound.\n"
+           "- **Latent risk is clinical, not racial.** Unsupervised clusters span a 4x range in preterm "
+           "rate organized by clinical profile, and every high-risk cluster is NH-White-plurality.\n"
+           "- **No large national COVID-era shift**, though the direction matches published monthly work."),
+        md(anchor("clusters", "Latent risk is clinical, not racial")),
         code(
             "cl = sorted([c for c in json.loads((REPORTS/'dashboard_data.json').read_text())['clusters'] if c['n']>=100], key=lambda c: c['preterm_rate'])\n"
             "xs = [f\"Cluster {c['cluster']}\" for c in cl]; ys = [c['preterm_rate']*100 for c in cl]; ns = [c['n'] for c in cl]\n"
             "fig, ax = plt.subplots()\n"
             "bars = ax.bar(xs, ys, color=PALETTE['purple'])\n"
-            "for b, v, n in zip(bars, ys, ns): ax.text(b.get_x()+b.get_width()/2, v+0.3, f'{v:.1f}%\\nn={n:,}', ha='center', fontsize=8)\n"
+            "for b, v, nn in zip(bars, ys, ns): ax.text(b.get_x()+b.get_width()/2, v+0.3, f'{v:.1f}%\\nn={nn:,}', ha='center', fontsize=8)\n"
             "style(ax, 'Unsupervised clusters span a ~4x range in preterm rate', 'Feature-space cluster (KMeans)', 'Preterm rate (%)')\n"
             "ax.set_ylim(0, max(ys)+4); plt.tight_layout(); plt.show()"),
+        md(anchor("questions", "How well did we answer the research questions?") + "\n\n"
+           "- *How well can preterm birth be predicted before delivery?* Answered firmly: modestly, AUC "
+           "about 0.66, and we proved the ceiling is intrinsic with a leakage gate and an ablation.\n"
+           "- *How equitable are the outcomes, and how much of the gap is structural?* Answered with "
+           "appropriate humility: the gap is large and at least two-thirds of it is unexplained by "
+           "measured SES, a lower bound consistent with structural racism, stated associationally.\n"
+           "- *Do predictors differ by race (race-stratified models)?* Partially. We confirmed the "
+           "disparity is not reconstructible from the features and that clusters are clinical, but full "
+           "race-stratified models and race-stratified SHAP remain open work, listed honestly below."),
         md(anchor("policy", "Policy reading, with causal humility") + "\n\n"
-           "1. **Targeting only measured SES/access factors would close at most a third to a half of the "
-           "gap.** The majority points to structural drivers not on the birth certificate: neighborhood "
-           "deprivation, chronic stress, and racism-mediated pathways "
+           "1. Targeting only measured SES and access factors would close at most a third to a half of the "
+           "gap; the majority points to structural drivers not on the birth certificate "
            "([allostatic-load review](https://pmc.ncbi.nlm.nih.gov/articles/PMC5388001/)).\n"
-           "2. **The model is a population-level diagnostic, not an individual risk scorer.** Its honest "
-           "value is surfacing and quantifying disparities, not triaging patients.\n"
-           "3. **Equity is a value judgment the data can frame but not resolve.** The equal-opportunity "
-           "versus disparate-impact tension ([notebook 08](08_fairness.ipynb)) requires a human, "
-           "democratic decision about which error to bear."),
-        md(anchor("limits", "Limitations") + "\n\n"
-           "- **Modest discrimination.** AUC about 0.66; calibration is aggregate-only, not individual.\n"
-           "- **No geography.** Public-use files carry no state or county identifiers (post-2005).\n"
-           "- **Representative samples, not the full census.** Per-year national rates were validated "
-           "against published NVSS figures.\n"
-           "- **Associational throughout.** No causal claim is made; the explained share is an upper "
-           "bound and the structural residual a lower bound.\n"
-           "- **Not a clinical tool.** Educational and research use only.\n\n"
+           "2. The model is a population-level diagnostic, not an individual risk scorer.\n"
+           "3. Equity is a value judgment the data can frame but not resolve."),
+        md(anchor("limits", "Limitations and honest open work") + "\n\n"
+           "- **Sample, not census.** A validated ~9% representative spread sample (about 2M of ~21.2M "
+           "singleton births, drawn from ~21.9M total births), not the full files, and not the 18M the "
+           "original sketch imagined "
+           "([notebook 01](01_data.ipynb)). Adequate for rates and a signal-limited model; stated plainly.\n"
+           "- **Calibration is aggregate-only**, not individual.\n"
+           "- **No geography.** Public-use files carry no state or county (post-2005), so the planned "
+           "state choropleth was not possible without separate CDC WONDER aggregates.\n"
+           "- **Self-report biases.** Race misclassification for small groups (AIAN, NHOPI) and "
+           "unvalidated self-reported BMI.\n"
+           "- **Open work.** Race-stratified models and race-stratified SHAP; CDC WONDER state-level "
+           "context; NHANES external sanity checks. Deferred, not pretended-done.\n"
+           "- **Associational throughout.** No causal claim is made. **Not a clinical tool.**\n\n"
            "### Closing\n\n"
-           "The most defensible sentence this project can produce is also its thesis: *preterm birth is "
+           "The most defensible sentence this project can produce is also its thesis: preterm birth is "
            "only modestly predictable from what we record, the racial disparity is large and durable, and "
            "honest ML's contribution is to measure that disparity precisely and refuse to pretend it has "
-           "explained it away.* Thank you for reading." + AUTHOR),
+           "explained it away. Thank you for reading." + AUTHOR),
     ]
+    return model_notebook("10", "Findings, Policy, and Limitations",
+        "What the data say, what they cannot say, how well we answered the research questions, and where "
+        "the honest open work remains.",
+        [("findings", "The findings, restated"), ("clusters", "Latent risk is clinical, not racial"),
+         ("questions", "How well did we answer the questions?"), ("policy", "Policy reading"),
+         ("limits", "Limitations and open work")], body)
 
 
 BUILDERS = {"00": nb_00, "01": nb_01, "02": nb_02, "03": nb_03, "04": nb_04, "05": nb_05,

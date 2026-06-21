@@ -469,6 +469,24 @@ def main() -> None:
             "Variables recorded at or after delivery (birthweight, Apgar, labor interventions) push the "
             "AUC to 0.91 and are useless as predictors, because they are consequences of the outcome. A "
             "tested gate bars them. The honest model uses only what is known before labor.")
+    callout("research", "Honest provenance: a sample, not the full census",
+            "The full per-year files are about 2.2 GB each and the server throttles long transfers, so "
+            "the data were gathered as a validated representative spread sample (ten chunks at evenly "
+            "spaced byte offsets per year), about 8 to 10% of the roughly 21.2M singleton births (of "
+            "21.9M total) in this window, not the full 18M-plus the project was first sketched around. "
+            "This is adequate because the model ceiling is set by signal, not sample size, and we confirm "
+            "representativeness against the numbers we compute: the per-race singleton rates reproduce the "
+            "published NVSS ordering and magnitudes, and our overall singleton rate (8.9%) sits correctly "
+            "below the 10.4% all-births headline because multiple gestations, about 60% preterm, are "
+            "excluded. One consequence we respect everywhere: the sampling fraction is not constant across "
+            "years, so every cross-year comparison uses rates, never raw counts.")
+    callout("warn", "Three data-quality caveats a domain expert keeps in view",
+            "Birth certificates are a criterion standard, but not flawless. (1) Self-reported race is "
+            "highly accurate for White, Black, and Hispanic groups but less so for AIAN and NHOPI, whose "
+            "estimates also rest on small samples, so we read those two with extra caution. (2) NCHS "
+            "quality studies never validated the worksheet height and weight, so BMI is the "
+            "least-audited field. (3) Risk-factor checkboxes are known to undercount, which biases their "
+            "measured associations toward zero. Sources: CDC/NCHS Vital Statistics documentation.")
 
     # ===================================================================== 3. who is here (EDA tabs)
     if eda:
@@ -526,8 +544,10 @@ def main() -> None:
             "The central equity fact, computed straight from the data. The ordering reproduces published "
             "NVSS figures, which both validates the sample and motivates the entire fairness analysis.")
     chart(fig_rate_by_race(b["rate_by_race"]))
-    source("Each bar is the full-population singleton rate. Race is a marker of exposure to racism and "
-           "structural barriers, not a biological cause.")
+    source("Each bar is the full-population singleton rate. The NH AIAN and NH NHOPI bars rest on small "
+           "samples and known race misclassification, so the Black, White, Hispanic, and Asian estimates "
+           "are the most reliable. Race is a marker of exposure to racism and structural barriers, not a "
+           "biological cause.")
 
     if eda:
         st.markdown("**Does education close the gap?** A natural hypothesis is that the racial gap is "
