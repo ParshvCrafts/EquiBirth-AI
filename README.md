@@ -14,15 +14,20 @@ This is an educational and research project. Nothing here is a clinical decision
 
 ## Status
 
-Phase 0 (Bootstrap and Spec) complete: repo scaffold, config, utilities, CI, and `SPEC.md` finalized
-through two independent spec-review and critic cycles (v0.3).
+Phases 0-9 implemented on a leakage-controlled modeling dataset of 1,986,314 singleton births
+(2019-2024). Ingestion, feature engineering with enforced leakage gates, calibrated baselines,
+gradient boosting with Optuna, a CatBoost/random-forest/stacked-ensemble benchmark, a formal fairness
+audit, SHAP, a g-computation decomposition, and a responsible-AI layer (Model Card, Datasheet) are all
+in place and tested. The headline results are summarized in `FINDINGS.md` (F1-F16).
 
-Phase 1 (Acquisition and EDA) in progress. The data format and variable names are confirmed against
-the real NBER CSV (FR1.1 gate): NBER serves analysis-ready per-year CSVs, so no fixed-width parsing is
-needed (target variable `oegest_comb`). The ingestion package (download, manifest, per-variable
-sentinel handling, target construction, race harmonization, singleton filter) and EDA helpers are
-implemented and tested against a real 2023 sample. Full multi-year download and the 20+ plot EDA are
-the next step. See `DECISION_LOG.md` and `FINDINGS.md`.
+Key findings: the honest pre-delivery model ceiling is AUC-ROC ~0.66 (matching the published
+administrative-data range), a leaky post-delivery model reaches ~0.91 (the documented trap), the
+Black-White singleton preterm gap is 5.1 pp raw and stays flat-to-widening across every education
+level (college-educated NH Black mothers exceed HS-or-less NH White mothers), and calibration is
+trustworthy only in aggregate, not as individual risk stratification.
+
+Deliverables: a `notebooks/` storytelling series (00-10), an interactive Streamlit equity dashboard
+(`src/equibirth/app/dashboard.py`), and transparency docs in `reports/`. Run order below.
 
 ## Project documents
 
@@ -40,8 +45,20 @@ python -m venv .venv
 ./.venv/Scripts/python.exe -m pytest
 ```
 
-Phase 0 only requires `pytest` and `pyyaml`. Heavier dependencies are installed as later
-phases need them.
+## Regenerate the analysis, dashboard, and notebooks
+
+```bash
+# 1. exploration (temporal/COVID, intersectional, clustering, ceiling probe) -> reports/phase8_*
+PYTHONPATH=src ./.venv/Scripts/python.exe scripts/phase8_exploration.py
+# 2. model benchmark (CatBoost + random forest + stacked ensemble) -> reports/phase56_benchmark.*
+PYTHONPATH=src ./.venv/Scripts/python.exe scripts/phase56_benchmark.py
+# 3. dashboard data bundle (committed JSON; lets the app run without raw data)
+PYTHONPATH=src ./.venv/Scripts/python.exe scripts/build_dashboard_data.py
+# 4. compile the notebooks from verified artifacts
+PYTHONPATH=src ./.venv/Scripts/python.exe scripts/build_notebooks.py
+# 5. launch the interactive equity dashboard (educational; NOT a clinical tool)
+PYTHONPATH=src ./.venv/Scripts/streamlit run src/equibirth/app/dashboard.py
+```
 
 ## Repository layout
 

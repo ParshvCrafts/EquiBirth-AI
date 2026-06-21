@@ -9,11 +9,11 @@ produced it. Statistics carried from `plan.md` are scaffolding, not findings.
 ## Research questions (live; EDA may add, prune, or flag)
 
 1. How well can preterm birth be predicted from birth-record features, and what is the realistic ceiling? (status: answered at single-year level, F5: AUC-ROC ~0.67; multi-year confirmation pending)
-2. Which features are strongest predictors, and do they differ across racial/ethnic groups? (status: open)
+2. Which features are strongest predictors, and do they differ across racial/ethnic groups? (status: partial, F14/F15: clinical history (prior preterm, BMI, medical-risk count) carries the most signal; unsupervised risk strata are race-mixed, not race-defined; race alone is near-chance AUC 0.551)
 3. Do models perform equitably across race and SES proxies (education, payment source, WIC) on equal opportunity, calibration, disparate impact? (status: open)
 4. How much of the racial gap is associated with measured SES/access vs unexplained after adjustment? (status: answered, F11: ~33% explained (SES/demographic only), ~67% unexplained lower bound; up to ~44% if over-adjusting for clinical-history mediators)
-5. What actionable, policy-relevant levers does the analysis point to (stated with causal humility)? (status: partial, F11: measured SES/access closes <half the gap; majority is structural)
-6. Is individual-level prediction from administrative birth records even adequate for clinical use, or do these data support population-level equity diagnosis only? (status: open, added from literature)
+5. What actionable, policy-relevant levers does the analysis point to (stated with causal humility)? (status: answered, F11/F12: measured SES/access closes <half the gap; the gap is flat-to-widening across education levels, so education alone is not the lever; majority is structural)
+6. Is individual-level prediction from administrative birth records even adequate for clinical use, or do these data support population-level equity diagnosis only? (status: answered, F14/F15: weak cluster separation (silhouette ~0.25) and a 0.634 full-feature ceiling indicate population-level diagnosis only, not reliable individual risk scoring)
 
 Note: "income" is never used; birth certificates have no income field. Use "SES proxy" (D15).
 
@@ -160,6 +160,73 @@ later comparison only with a "post-hoc (date)" label.
   prior preterm birth, and marital status, all legitimate pre-delivery features; no leakage feature
   dominates, supporting the integrity of the primary model. Source: scripts/phase7_responsible_ai.py;
   reports/model_card.md; reports/datasheet.md.
+
+- [2026-06-20] F12 (Phase 8, INTERSECTIONAL HEADLINE, answers RQ5, full 2019-2024 data): the
+  Black-White singleton preterm gap does NOT close with maternal education. Within every one of the
+  eight education levels the NH Black minus NH White gap is flat at +3.7 to +4.8 percentage points,
+  and it is WIDEST at the top: +4.71 pp at a master's degree and +4.76 pp at a doctorate/professional
+  degree, versus +3.70 pp at under-8th-grade. The single most striking comparison: college-educated
+  (bachelor's+) NH Black mothers have a preterm rate of 10.66% (n=50,593), HIGHER than NH White
+  mothers with a high-school education or less (9.30%, n=288,166). Education, the strongest SES lever
+  on the birth certificate, does not buy a Black mother out of the disparity; a Black mother with a
+  doctorate has a higher preterm rate than a White mother who never finished high school. This
+  reproduces the published pattern (KFF; the 2.1M-birth-certificate analysis showing the gap persists
+  even among privately-insured college graduates) and is the empirical core of the structural-racism
+  reading in F11: if SES explained the gap, it would shrink within education strata, and it does not.
+  Association, not proof of mechanism; race is a marker of exposure to racism. Source:
+  scripts/phase8_exploration.py; reports/phase8_exploration.md.
+
+- [2026-06-20] F13 (Phase 8, COVID-era trend, answers the COVID sensitivity question): there is NO
+  meaningful COVID-era shift in the singleton preterm rate in this national administrative sample. The
+  COVID-period (2020-2021) minus pre-COVID (2019) shift is within +/-0.4 pp for every large race group
+  (NH White +0.06, NH Black +0.02, Hispanic +0.10, NH Asian +0.01); only the two smallest groups move
+  more (NH NHOPI +1.32, NH AIAN -0.41), which is sampling noise at their cell sizes. This is the
+  honest national picture: localized hospital studies reported sharp lockdown-period preterm DECREASES
+  (e.g. two San Francisco hospitals 13.2% -> 8.0%), but the national administrative signal is flat,
+  matching the AAP Pediatrics national analysis that found no clear nationwide change. The lesson is
+  about scale and selection: a real-looking local effect can vanish in the national aggregate. Causal
+  humility: we cannot attribute the (null) national result to any single mechanism. Source:
+  scripts/phase8_exploration.py.
+
+- [2026-06-20] F14 (Phase 8, UNSUPERVISED structure, answers RQ2/RQ6): KMeans on standardized
+  pre-delivery features (dev_train, 60K sample, k=7 chosen by silhouette) finds latent risk strata but
+  no crisp natural subpopulations: silhouette peaks at only ~0.25, so risk is a continuum, not a set of
+  sharp clusters (consistent with the modest model ceiling). The clusters DO spread 4x in preterm rate,
+  from a low-risk cluster (6.6%: low BMI ~27.6, married ~0.93, zero medical-risk count, early prenatal
+  care) to high-risk clusters (26.6% and 27.3%). Critically, the high-risk clusters are organized by
+  CLINICAL and behavioral features, not race: the 26.6% cluster is defined by prior preterm birth
+  (rf_ppterm mean = 1.0) and high parity, the 27.3% cluster by high BMI (~34.6) and medical-risk
+  count; and every high-risk cluster is NH-White-plurality (41-49% White). So the measured feature
+  space sorts people by clinical risk, and that sorting does not reconstruct the racial gap, which is
+  the unsupervised echo of F11/F12: the disparity is diffuse and not captured by the recorded clinical
+  risk factors. PCA needs 5 components for only 55.7% of variance, confirming the signal is spread thin.
+  Source: scripts/phase8_exploration.py; reports/figures/phase8_clusters_pca.png.
+
+- [2026-06-20] F15 (Phase 8, CEILING PROBE, sharpens RQ1/RQ6): a layered logistic ablation on the
+  held-out partition quantifies WHY individual prediction is modest and WHERE the little signal lives.
+  AUC-ROC rises race-only 0.551 -> +demographics (age, married) 0.576 -> +SES proxies (education,
+  payment, WIC, first-trimester care) 0.590 -> +clinical history (BMI, smoking, parity, prior preterm,
+  medical-risk composite) 0.634. Each layer adds little: race alone is barely better than chance
+  (0.551), and the SES proxies add only ~0.013 AUC on top of demographics. The largest single jump is
+  clinical history (+0.044). This is the discriminative-power complement to F12's rate analysis: race
+  carries almost no individual predictive signal here, the recorded clinical history carries the most,
+  and even all of it together lands at the published administrative-data ceiling. The honest reading
+  for RQ6: these records support population-level equity diagnosis, not reliable individual risk
+  scoring. Source: scripts/phase8_exploration.py.
+
+- [2026-06-20] F16 (Phase 5/6 benchmark, closes DECISION_LOG D34/D36): a CatBoost model, a random
+  forest, and a stacked logistic ensemble were benchmarked against the tuned boosters, all
+  isotonic-calibrated on dev_test and evaluated on the untouched held-out partition (base learners fit
+  on a 300K dev_train subsample with fixed params, single-threaded). Held-out AUC-ROC: CatBoost 0.6547,
+  stacked ensemble 0.6541, mean ensemble 0.6540, XGBoost 0.6513, random forest 0.6483, LightGBM 0.6467.
+  The AUC-ROC spread across the ENTIRE tree field plus both ensembles is only 0.008. The stacked
+  ensemble has the best AUC-PR (0.1831 vs the best single model 0.1783), a ~0.005 lift that is
+  negligible and costs calibration (ECE 0.008 vs ~0.001), so it is not adopted. This confirms
+  Correction 4 and D34: gradient-boosted trees lead, the ensemble adds little once the modest
+  administrative-data ceiling is reached, and deep learning (FT-Transformer/TabNet) stays deferred as
+  an expected non-winner with a real wall-clock cost. The Phase 4 Optuna-tuned XGBoost (held-out
+  AUC-ROC 0.657) remains the reference primary model. Source: scripts/phase56_benchmark.py;
+  reports/phase56_benchmark.md.
 
 ## Open questions raised during work
 

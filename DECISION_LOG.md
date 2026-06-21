@@ -110,6 +110,24 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
   cost, and the ensemble depends on the DL base learner. CatBoost is a fast add scheduled with Phase 6.
   Source: judge M2.
 
+## Phase 8 exploration (2026-06-20)
+
+- [2026-06-20] D35 DONE: Genuine exploration added as a tested module (src/equibirth/explore/analysis.py,
+  9 unit tests) plus scripts/phase8_exploration.py, producing four new findings (FINDINGS F12-F15):
+  intersectional race x education (gap flat-to-widening across education, college-educated Black >
+  HS-or-less White), COVID-era trend (null national shift, contradicting localized hospital studies),
+  unsupervised KMeans/PCA structure (weak silhouette ~0.25, risk strata are clinical not racial), and a
+  layered ceiling-probe ablation (race-only AUC 0.551 -> full 0.634). A test caught a real bug: the
+  initial suppression rule nulled legitimate 0%-rate cells with large n; fixed to denominator-based
+  suppression. All numbers regenerated from the modeling parquet; interpretation associational. Figures
+  follow the no-grey-subtext rule (takeaways in titles/annotations). Source: phase8_exploration.{md,json}.
+- [2026-06-20] D36 DONE (closes D34 deep-learning/ensemble deferral, in part): scripts/phase56_benchmark.py
+  benchmarks CatBoost and a random forest against the tuned XGBoost/LightGBM, plus a stacked logistic
+  meta-learner and a mean ensemble, all isotonic-calibrated on dev_test and evaluated on held_out_final.
+  Result confirms Correction 4 and D34: the tree field clusters at the modest ceiling and the ensemble
+  adds little. FT-Transformer/TabNet stay deferred (wall-clock cost, expected non-winner). See
+  reports/phase56_benchmark.md for the exact held-out table.
+
 ## Phase 1 data acquisition
 
 - [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single

@@ -28,6 +28,10 @@ rtdl>=0.0.13
 pytorch-tabnet>=4.1
 # tabpfn>=2.0  # experimental (Correction 4); enable in Phase 5 on a size-appropriate subsample
 
+# ---- Unsupervised / exploration (Phase 8) ----
+umap-learn>=0.5
+hdbscan>=0.8
+
 # ---- Explainability ----
 shap>=0.46
 
@@ -55,3 +59,8 @@ pytest>=8.0
 pytest-cov>=5.0
 ruff>=0.5
 mypy>=1.10
+
+# ---- Notebooks (compiled last from verified scripts) ----
+nbformat>=5.10
+nbconvert>=7.16
+ipykernel>=6.29
