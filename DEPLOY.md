@@ -80,5 +80,4 @@ have a reason to install the full stack.
 
 ---
 
-*Author: Parshv Patel ([LinkedIn](https://www.linkedin.com/in/parshv-patel-65a90326b/)). Educational and
-research demonstration. Not a clinical tool.*
+*Author: Parshv Patel ([LinkedIn](https://www.linkedin.com/in/parshv-patel-65a90326b/)).
