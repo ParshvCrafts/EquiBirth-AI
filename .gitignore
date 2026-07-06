@@ -32,6 +32,9 @@ reports/figures/
 
 # ---- Models / experiment artifacts ----
 models/
+# ...but the source package src/equibirth/models/ is code, not an artifact: keep it tracked.
+!src/equibirth/models/
+!src/equibirth/models/**
 *.pkl
 *.joblib
 *.pt
@@ -62,3 +65,6 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# ---- Tooling scratch (browser automation snapshots, etc.) ----
+.playwright-mcp/
