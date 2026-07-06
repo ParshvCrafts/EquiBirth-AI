@@ -117,6 +117,11 @@ def main() -> None:
                            "ece_raw": e_raw, "ece_cal": e_cal, "ece_quantile": e_q, "mce": m}
 
     near = ev.fraction_near_base_rate(cal_preds["random_forest"], base)
+    # Overall random-forest reliability curve, serialized as non-empty bins so the notebook can render
+    # the calibration diagram inline from the JSON (reports/figures/ is gitignored and not distributed).
+    mp_rf, obs_rf, cnt_rf = ev.calibration_curve(yho, cal_preds["random_forest"])
+    reliability_rf = [{"mean_pred": float(a), "observed": float(b), "count": int(c)}
+                      for a, b, c in zip(mp_rf, obs_rf, cnt_rf) if c > 0]
     lines += ["", f"Risk-spread diagnostic: {near*100:.0f}% of random-forest predictions fall within "
               f"+/-5pp of the {base*100:.1f}% base rate, so low ECE reflects aggregate calibration, "
               "not individual risk stratification.", ""]
@@ -156,7 +161,8 @@ def main() -> None:
     TABLE.write_text("\n".join(lines) + "\n", encoding="utf-8")
     JSON_OUT.write_text(json.dumps(
         {"held_out_n": int(ho.sum()), "prevalence": base, "n_features": len(feats),
-         "models": rows_json, "fraction_near_base_rate": near, "stratified": strat_json}, indent=2))
+         "models": rows_json, "fraction_near_base_rate": near, "stratified": strat_json,
+         "reliability_rf": reliability_rf}, indent=2))
     print(f"\nresults -> {TABLE}\nfigures -> {FIG}", flush=True)
 
 

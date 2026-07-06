@@ -71,6 +71,12 @@ plt.rcParams.update({"figure.figsize": (8.6, 4.8), "figure.dpi": 110,
 
 def style(ax, title, xlabel, ylabel):
     ax.set_title(title); ax.set_xlabel(xlabel); ax.set_ylabel(ylabel); return ax
+
+# Self-contained: load a slim projection of the modeling working set so the notebook stands alone
+# and can show real rows. We read only a few columns to stay light.
+SAMPLE_COLS = ["preterm", "split", "mother_race_ethnicity", "mager", "meduc", "bmi",
+               "medical_risk_count", "rf_ppterm", "first_trimester_care"]
+mdf = pl.read_parquet(DATA, columns=SAMPLE_COLS)
 """
 
 
@@ -98,6 +104,11 @@ def build():
            "matrix, and evaluated on the untouched held-out partition. We read those results back here "
            "rather than retraining in a cell, which keeps the notebook fast and the numbers reproducible."),
         code(SETUP),
+        md("Each notebook stands on its own, so here are real rows of the leakage-safe pre-delivery "
+           "feature matrix (built in Week 2) that the models train on. The `split` column marks the "
+           "deterministic train/val/test/held-out partitions, so every row is tagged with the fold it "
+           "belongs to and nothing leaks across them."),
+        code("mdf.sample(5, seed=RNG).to_pandas()"),
         code(
             "print(f\"Held-out evaluation set: {M['held_out_n']:,} singleton births, \"\n"
             "      f\"prevalence {M['prevalence']*100:.2f}% preterm, {M['n_features']} pre-delivery features.\")\n"
@@ -118,6 +129,17 @@ def build():
            "curve, the right summary when positives are rare), **AUC-ROC** (which is base-rate "
            "invariant, so it is the fair thing to compare across race groups), and calibration. Not "
            "accuracy."),
+        md("Here is why the two AUC metrics play different roles. AUC-PR has a floor that equals the "
+           "prevalence, so under this much imbalance it is the honest primary metric: a useless model "
+           "cannot hide behind a high number. AUC-ROC has a fixed 0.5 floor regardless of the base rate, "
+           "so it is base-rate invariant, which is exactly what makes it the fair comparator across race "
+           "groups whose prevalence differs."),
+        code(
+            "base = M['prevalence']\n"
+            "print(f\"Prevalence (positive base rate): {base*100:.2f}%\")\n"
+            "print(f\"A random classifier's AUC-PR floor equals prevalence ({base:.3f}); AUC-ROC floor is 0.5.\")\n"
+            "print('AUC-PR is the honest primary metric under this imbalance; AUC-ROC is base-rate invariant, so')\n"
+            "print('it is the fair thing to compare ACROSS race groups with different prevalence.')"),
         # ---- ceiling ----
         md(anchor("ceiling", "The honest performance ceiling") + "\n\n"
            "Here are the three baselines on the held-out set. I am watching AUC-ROC for the headline "
@@ -159,12 +181,28 @@ def build():
             "    print(f'{n:<22}{m[\"ece_raw\"]:>9.4f}{m[\"ece_cal\"]:>16.4f}')\n"
             "print('\\nECE = expected calibration error (0 is perfect). Isotonic recalibration on a held-aside')\n"
             "print('slice pulls a raw ECE near 0.39 down to about 0.001.')"),
-        md("The reliability diagram makes it visible: after recalibration every model tracks the diagonal "
-           "(predicted risk equals observed rate). This figure is produced by the same script, on the "
-           "held-out data."),
+        md("The reliability diagram makes it visible: after recalibration the model tracks the diagonal "
+           "(predicted risk equals observed rate). We draw it inline from the reliability bins the script "
+           "serialized into the metrics JSON, so the notebook stands alone without any external image. "
+           "Marker size reflects how many held-out births land in each bin, so the sparse high-risk bins "
+           "(small n, in the printed table below) should not be over-read; almost all the mass sits in "
+           "the low-risk bins near the base rate."),
         code(
-            "from IPython.display import Image, display\n"
-            "display(Image(filename=str(REPORTS / 'figures' / 'week3' / 'reliability_overall.png')))"),
+            "cur = M[\"reliability_rf\"]\n"
+            "xp = [b[\"mean_pred\"] for b in cur]; yo = [b[\"observed\"] for b in cur]\n"
+            "print(\"Reliability bins (mean predicted vs observed), random forest, held-out:\")\n"
+            "for b in cur:\n"
+            "    print(f\"  pred {b['mean_pred']:.3f} -> observed {b['observed']:.3f}  (n={b['count']:,})\")\n"
+            "cnts = np.array([b[\"count\"] for b in cur], dtype=float)\n"
+            "sizes = 30 + 300 * (cnts / cnts.max())   # marker area scaled by bin mass\n"
+            "fig, ax = plt.subplots(figsize=(5.6, 5.2))\n"
+            "ax.plot([0,1],[0,1],'--',color=PALETTE['grey'],label='perfect calibration')\n"
+            "ax.plot(xp, yo, color=PALETTE['blue'], linewidth=1.2, alpha=0.6)   # faint connecting line\n"
+            "ax.scatter(xp, yo, s=sizes, color=PALETTE['blue'], zorder=3,\n"
+            "           label='random forest (calibrated), marker size = bin count')\n"
+            "style(ax, 'Calibrated model tracks the diagonal (predicted risk = observed rate)',\n"
+            "      'Mean predicted probability', 'Observed preterm rate')\n"
+            "ax.legend(frameon=False); plt.tight_layout(); plt.show()"),
         md("**One honest qualification, which I want to state loudly.** A low ECE means the scores are "
            "well-calibrated *in aggregate*. It does NOT mean the model stratifies individuals well. In "
            "fact the risk-spread diagnostic below shows most predictions sit within a few points of the "
@@ -187,15 +225,13 @@ def build():
             "print(f\"{'group':<16}{'n':>10}{'AUC-ROC':>9}{'ECE':>9}   status\")\n"
             "for s in sorted(strat, key=lambda r: -r['n']):\n"
             "    print(f\"{s['group']:<16}{s['n']:>10,}{s['auc_roc']:>9.3f}{s['ece']:>9.4f}   {s['status']}\")"),
-        code(
-            "from IPython.display import Image, display\n"
-            "display(Image(filename=str(REPORTS / 'figures' / 'week3' / 'reliability_by_race.png')))"),
         md("**Calibration holds across the large groups** (ECE under about 0.005 for every group with "
            "enough data), so the risk scores mean the same thing across race, which is the green light "
            "the fairness audit needs. Two honest caveats carried from earlier weeks. First, discrimination "
            "is slightly lower for Hispanic and NH Asian mothers (AUC-ROC around 0.60 versus about 0.63 for "
-           "NH White), which is a hypothesis to pursue properly with confidence intervals and significance "
-           "tests, not yet a claim. Second, the smallest groups (NH NHOPI) get a wide-confidence-interval "
+           "NH White). I am flagging that only as a hypothesis for the planned Week 4 fairness audit, where "
+           "it gets confidence intervals and a proper significance test; it is not a claim yet. Second, the "
+           "smallest groups (NH NHOPI) get a wide-confidence-interval "
            "flag rather than a clean read, exactly as our tiered-reporting rule intends. Race here remains "
            "a marker of exposure to racism, not a biological cause, and nothing here is a clinical tool."),
         # ---- plan ----
