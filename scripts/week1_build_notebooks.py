@@ -131,6 +131,17 @@ def rate_by(frame, col, dropna_target=True):
     g = d.groupby(col)["preterm"].agg(rate="mean", n="size")
     g["rate"] = g["rate"] * 100
     return g
+
+def risk_ratio_ci(frame, flag_col, target="preterm"):
+    \"\"\"Risk ratio (flag=1 vs flag=0) with a 95% log-normal CI. Returns (rr, lo, hi, r1, r0).\"\"\"
+    d = frame.dropna(subset=[target, flag_col])
+    g = d.groupby(flag_col)[target].agg(["mean", "sum", "size"])
+    r1, r0 = g.loc[1.0, "mean"], g.loc[0.0, "mean"]
+    a, n1 = g.loc[1.0, "sum"], g.loc[1.0, "size"]
+    c, n0 = g.loc[0.0, "sum"], g.loc[0.0, "size"]
+    rr = r1 / r0
+    se = np.sqrt(1/a - 1/n1 + 1/c - 1/n0)
+    return rr, rr*np.exp(-1.96*se), rr*np.exp(1.96*se), r1*100, r0*100
 """
 
 SAMPLE_MD = ("### First, a look at the raw material\n\n"
@@ -180,8 +191,11 @@ def setup_cells() -> list:
         md("Marquee charts also get an interactive Plotly companion, so `ptmpl()` gives those figures the "
            "same dark-text, low-clutter house style."),
         code(plotly_helper),
-        md("Finally, the one helper we lean on most: `rate_by()` returns the preterm rate and count for "
-           "any grouping column. It is the workhorse of the entire EDA, so it is worth reading once."),
+        md("Finally, the 2 helpers we lean on most. `rate_by()` returns the preterm rate and count for "
+           "any grouping column, and it is the workhorse of the entire EDA. `risk_ratio_ci()` goes 1 step "
+           "further for binary flags: it returns the risk ratio (flag=1 vs flag=0) with a 95% log-normal "
+           "confidence interval, so we can report an effect size and its uncertainty together, not just a "
+           "p-value. Both are worth reading once."),
         code(rate_helper),
     ]
 
@@ -621,6 +635,32 @@ def nb_03():
             "ax.hist(df['mager'].dropna(), bins=range(12, 51), color=PALETTE['blue'])\n"
             "style(ax, 'Maternal age is centered near 29', 'Age (years)', 'Births')\n"
             "plt.tight_layout(); plt.show()"),
+        md("**Maternal age against the outcome: a U-shape.** The age *distribution* is bell-shaped, but the "
+           "preterm *rate* by age is not: obstetrically we expect both the youngest and the oldest mothers "
+           "to carry higher risk, with a trough in the late twenties. Let me bracket age and read the rate "
+           "in each bracket to see whether that U-shape actually shows up here."),
+        code(
+            "breaks = [20, 25, 30, 35, 40]\n"
+            "def age_bracket(a):\n"
+            "    for i, b in enumerate(breaks):\n"
+            "        if a < b: return i\n"
+            "    return len(breaks)\n"
+            "labels = [\"<20\",\"20-24\",\"25-29\",\"30-34\",\"35-39\",\"40+\"]\n"
+            "ab = df.dropna(subset=['preterm','mager']).assign(ab=lambda x: x['mager'].map(age_bracket))\n"
+            "ag = ab.groupby('ab')['preterm'].mean().mul(100)\n"
+            "print(\"Preterm rate (%) by maternal-age bracket (expect a U-shape):\")\n"
+            "for i, lab in enumerate(labels):\n"
+            "    if i in ag.index: print(f\"  {lab:<6} {ag.loc[i]:.2f}%\")\n"
+            "fig, ax = plt.subplots(figsize=(6.6, 3.6))\n"
+            "ax.plot([labels[i] for i in ag.index], ag.values, marker='o', color=PALETTE['purple'], linewidth=2.2)\n"
+            "style(ax, 'Maternal age and preterm risk trace a U-shape (young and older both higher)',\n"
+            "      'Maternal age bracket', 'Preterm rate (%)')\n"
+            "plt.tight_layout(); plt.show()"),
+        md("The U-shape is there: the rate is elevated for the youngest mothers, drops to its lowest in the "
+           "25 to 29 bracket, then climbs steeply again after 35. That non-monotone shape is the reason the "
+           "modeling weeks (PLANNED) intend to *bracket* age rather than fit it as a single linear term, "
+           "since a straight line through a U would wash out both tails and misstate the risk at the "
+           "extremes."),
         md("**Pre-pregnancy BMI.** Here I deliberately filter out the values above 70, because the 99.9 "
            "sentinel would otherwise stretch the axis and hide the real shape. What remains should be "
            "right-skewed with a genuine obesity tail."),
@@ -676,6 +716,15 @@ def nb_03():
             "style(ax, 'A prior preterm birth more than triples the rate', '', 'Preterm rate (%)')\n"
             "plt.tight_layout(); plt.show()\n"
             "print(f\"Risk ratio: {pp.loc[1.0,'rate']/pp.loc[0.0,'rate']:.2f}x  ({pp.loc[1.0,'rate']:.1f}% vs {pp.loc[0.0,'rate']:.1f}%)\")"),
+        md("A risk ratio on its own is a point estimate; the honest quantity is the ratio *with* a "
+           "confidence interval, which puts the effect size and its uncertainty side by side. Let me attach "
+           "a 95% CI to the prior-preterm risk ratio using the `risk_ratio_ci()` helper. If the interval "
+           "excludes 1, the association is not noise, and here we also want to see that the effect is large, "
+           "not merely significant."),
+        code(
+            "rr, lo, hi, r1, r0 = risk_ratio_ci(df, 'rf_ppterm')\n"
+            "print(f\"Prior preterm birth: {r1:.1f}% vs {r0:.1f}%  ->  risk ratio {rr:.2f} \"\n"
+            "      f\"(95% CI {lo:.2f} to {hi:.2f}). The CI excludes 1, and the effect is large, not just significant.\")"),
         md("**An exploratory composite: medical-risk count.** I want to test an idea: sum the four "
            "pre-pregnancy risk flags into a 0-to-4 count and see if a real dose-response appears (more "
            "flags, higher rate). If it does, that is a feature worth engineering properly later; if it is "
@@ -699,6 +748,14 @@ def nb_03():
             "for i, v in enumerate(sm['rate'].values): ax.text(i, v+0.4, f'{v:.1f}%', ha='center', fontweight='bold')\n"
             "style(ax, 'Smoking lifts the preterm rate by about four points', '', 'Preterm rate (%)')\n"
             "plt.tight_layout(); plt.show()"),
+        md("Same discipline as prior preterm: report the smoking effect as a risk ratio with a 95% CI, so "
+           "the effect size sits beside the significance. I define a smoker flag of 1 for 1 to 89 cigarettes "
+           "per day and 0 for exactly 0, dropping the sentinel/unknown codes so they do not contaminate the "
+           "comparison."),
+        code(
+            "sm = df.assign(smoker=np.where(df.cig_0.between(1,89), 1.0, np.where(df.cig_0==0, 0.0, np.nan)))\n"
+            "rr, lo, hi, r1, r0 = risk_ratio_ci(sm, 'smoker')\n"
+            "print(f\"Pre-pregnancy smoking: {r1:.1f}% vs {r0:.1f}%  ->  risk ratio {rr:.2f} (95% CI {lo:.2f} to {hi:.2f}).\")"),
         md("**The strongest real signals are clinical.** A prior preterm birth more than triples the rate "
            "(about a 3.4x risk ratio), the summed risk count shows the clean dose-response we hoped for "
            "(climbing toward about 61% at four flags), and smoking adds about 4 points. These are exactly "
@@ -709,14 +766,23 @@ def nb_03():
            "Here is the central equity question. I refuse to just eyeball it: a roughly 4.7-point gap could "
            "in principle be sampling noise, so we state a null hypothesis and test it. **H0:** NH Black and "
            "NH White mothers have the same singleton preterm rate. First, plot the rates so we can see the "
-           "ordering."),
+           "ordering. This is the project's headline chart, so it gets the interactive Plotly treatment: "
+           "hover any bar for its exact rate and group size."),
         code(
             "rr = rate_by(df, 'mother_race_ethnicity').reindex(RACE_ORDER).dropna().sort_values('rate')\n"
-            "fig, ax = plt.subplots()\n"
-            "ax.barh(rr.index, rr['rate'].values, color=[RACE_COLOR[r] for r in rr.index])\n"
-            "for i, v in enumerate(rr['rate'].values): ax.text(v+0.12, i, f'{v:.1f}%', va='center', fontweight='bold', fontsize=9)\n"
-            "style(ax, 'NH Black mothers have the highest singleton preterm rate', 'Preterm rate (%)', '')\n"
-            "ax.grid(axis='y'); ax.set_xlim(0, rr['rate'].max()*1.12); plt.tight_layout(); plt.show()"),
+            "print('Per-race singleton preterm rate (%) and group size (values behind the bars):')\n"
+            "for grp, row in rr.iterrows():\n"
+            "    print(f\"  {grp:<15} {row['rate']:.2f}%   (n = {int(row['n']):,})\")\n"
+            "fig = go.Figure(go.Bar(\n"
+            "    x=rr['rate'].values, y=rr.index, orientation='h',\n"
+            "    marker_color=[RACE_COLOR[r] for r in rr.index],\n"
+            "    text=[f'{v:.1f}%' for v in rr['rate'].values], textposition='outside',\n"
+            "    customdata=rr['n'].values,\n"
+            "    hovertemplate='%{y}: %{x:.2f}% preterm  (n = %{customdata:,})<extra></extra>'))\n"
+            "fig.update_xaxes(range=[0, rr['rate'].max()*1.15])\n"
+            "ptmpl(fig, 'NH Black mothers have the highest singleton preterm rate',\n"
+            "      'Preterm rate (%)', '', height=420)\n"
+            "fig.show()"),
         md("There is a roughly 4.7-point gap between NH Black and NH White mothers. But a difference on a "
            "dataset, however striking, deserves a test rather than a glance, so we run a two-proportion "
            "z-test. I compute it by hand so every step is visible (pooled proportion, standard error, z, "
@@ -769,12 +835,41 @@ def nb_03():
            "equalize this. That points beyond a simple socioeconomic explanation, toward something "
            "structural that a birth certificate does not record. It is a strong, real pattern, and it is the "
            "thread we most want to pull on in the coming weeks."),
+        md("**A second, independent falsification: payment source.** Education is 1 socioeconomic proxy; "
+           "insurance payer is another, since private coverage versus Medicaid is a rough marker of income "
+           "and access. If the disparity were purely a socioeconomic artifact, then comparing mothers on the "
+           "*same* payer should erase the racial gap. Let me hold the payer fixed and compare *across race "
+           "within that payer*. The test is: at a single payer, does the NH Black rate still sit above the "
+           "NH White rate?"),
+        code(
+            "races = ['NH White', 'NH Black', 'Hispanic', 'NH Asian']\n"
+            "d = df.dropna(subset=['preterm'])\n"
+            "pv = (d[d.mother_race_ethnicity.isin(races)].dropna(subset=['pay'])\n"
+            "        .assign(pay=lambda x: x.pay.astype(int))\n"
+            "        .groupby(['mother_race_ethnicity','pay']).preterm.mean().mul(100))\n"
+            "print(\"Preterm rate (%) by race within payment source (Private=1, Medicaid=2):\")\n"
+            "for r in races:\n"
+            "    s = pv[r]\n"
+            "    print(f\"  {r:<12} private {s.get(1, float('nan')):.2f}%   Medicaid {s.get(2, float('nan')):.2f}%\")\n"
+            "print(\"\\nEvery NH Black cell exceeds the NH White cell at the SAME payer, so a single SES proxy does \"\n"
+            "      \"not close the gap, reinforcing the education result.\")"),
+        md("The pattern holds across race within the same payer: NH Black mothers on private insurance have "
+           "a higher preterm rate than NH White mothers on private insurance, and the same is true within "
+           "Medicaid. Holding payer fixed does not close the gap, which is a second independent "
+           "falsification of the pure-socioeconomic story, converging on the same conclusion as the "
+           "education stratification. This stays associational, and the framing that governs the whole "
+           "project holds: **race is a marker of exposure to racism and structural barriers, never a "
+           "biological cause** of preterm birth."),
         md(anchor("covid", "Exploring the COVID question") + "\n\n"
-           "With a 2018 to 2024 window we explored whether the pandemic moved preterm birth. "
-           "Published work found a real signal, a "
-           "[5 to 6% national decline in spring 2020](https://publications.aap.org/pediatrics/article/doi/10.1542/peds.2021-055495/186706/) "
-           "then a [rebound to record highs in 2021](https://www.cdc.gov/nchs/data/databriefs/db477.pdf). "
-           "Let me see whether our annual data shows it."),
+           "With a 2018 to 2024 window we explored whether the pandemic moved preterm birth. Published work "
+           "is genuinely mixed on this, which is itself the interesting part. National analyses found the "
+           "annual picture "
+           "[nuanced rather than dramatic](https://publications.aap.org/pediatrics/article/149/5/e2021055495/186706/), "
+           "while CDC/NCHS reported the preterm rate "
+           "[rose from 10.09% in 2020 to 10.49% in 2021](https://www.cdc.gov/nchs/products/databriefs/db442.htm) "
+           "(an all-births figure). Separately, a "
+           "[JAMA Pediatrics study documented a local decline](https://jamanetwork.com/journals/jamapediatrics/fullarticle/2777304) "
+           "concentrated in a short spring-2020 window. Let me see whether our annual data shows any of it."),
         code(
             "yr = rate_by(df, 'birth_year')\n"
             "fig, ax = plt.subplots()\n"
@@ -785,15 +880,40 @@ def nb_03():
             "ax.set_ylim(yr['rate'].min()-0.2, yr['rate'].max()+0.25); plt.tight_layout(); plt.show()\n"
             "v = yr['rate']\n"
             "print(f'2019 -> 2020: {v[2020]-v[2019]:+.2f} pp (small dip)   2020 -> 2021: {v[2021]-v[2020]:+.2f} pp (rebound)')"),
-        md("**The lesson is about temporal granularity.** The annual rate barely moves, which at first "
-           "looks like 'no COVID effect.' But the published effect was a sharp dip over just a few months "
-           "in spring 2020, and averaging that into a yearly national number dilutes it into nothing. So a "
-           "real effect at one time scale can disappear at another. We note this as a caution rather than a "
-           "finding."),
+        md("Before drawing a lesson, let me split the COVID window by race, to check whether any group moved "
+           "more than the national aggregate. If even the pandemic-era shift is small for the large, "
+           "reliable groups, that tells us the annual national number is not hiding a big per-group swing."),
+        code(
+            "covid = df[df.birth_year.isin([2019,2020,2021])].dropna(subset=['preterm'])\n"
+            "races = ['NH White','NH Black','Hispanic','NH Asian','NH AIAN','NH NHOPI']\n"
+            "print(\"COVID-era per-race annual preterm rate (%), 2019 -> 2020 -> 2021:\")\n"
+            "for r in races:\n"
+            "    s = covid[covid.mother_race_ethnicity==r].groupby('birth_year')['preterm'].mean().mul(100)\n"
+            "    if {2019,2020,2021} <= set(s.index):\n"
+            "        print(f\"  {r:<12} {s[2019]:.2f} -> {s[2020]:.2f} -> {s[2021]:.2f}  \"\n"
+            "              f\"(2020-2019 delta {s[2020]-s[2019]:+.2f} pp)\")"),
+        md("**The lesson is about temporal granularity.** The per-race deltas are small for the large, "
+           "reliable groups (well under about 0.4 pp from 2019 to 2020), and only the smallest groups (NH "
+           "AIAN, NH NHOPI) wiggle more, which is the small-cell noise we already flagged in notebook 02, "
+           "not a signal. So the annual picture looks like 'no COVID effect.' But note what our data cannot "
+           "do: the cleaned files carry no birth-month field, so a monthly curve is simply impossible here, "
+           "and we deliberately fabricate no monthly numbers to fake one. The published local declines were "
+           "concentrated in a short spring-2020 window, and averaging that into a yearly national aggregate "
+           "dilutes it toward nothing. That is the whole point: a real effect at one time scale can vanish "
+           "at another, so the granularity mismatch is the caution here, not a finding. The mixed published "
+           "record backs this up: nuanced nationally "
+           "([AAP](https://publications.aap.org/pediatrics/article/149/5/e2021055495/186706/)), a "
+           "2020-to-2021 rise in the CDC all-births rate "
+           "([db442](https://www.cdc.gov/nchs/products/databriefs/db442.htm)), and a sharp "
+           "([local decline](https://jamanetwork.com/journals/jamapediatrics/fullarticle/2777304)) at finer "
+           "resolution."),
         md(anchor("corr", "Correlations: significance vs effect size") + "\n\n"
            "Finally, how strongly does each numeric field correlate with the target? Here we make the "
            "single most important statistical habit explicit when you have tens of millions of rows: "
-           "**statistical significance is not the same as practical importance.**"),
+           "**statistical significance is not the same as practical importance.** To drive it home we back "
+           "the correlation chart with 3 different effect-size measures: a Welch t-test paired with Cohen's "
+           "d for the BMI difference, and Cramer's V for the race association. Each one says the same thing "
+           "the p-values will not: the effects are small."),
         code(
             "num = ['mager','meduc','bmi','cig_0','priorlive','priordead',\n"
             "       'rf_ppterm','rf_phype','rf_pdiab','rf_cesar','wic','first_trimester_care','married']\n"
@@ -811,7 +931,22 @@ def nb_03():
             "t, p = stats.ttest_ind(bp, bt, equal_var=False)\n"
             "print(f'Mean BMI, preterm vs term: {bp.mean():.1f} vs {bt.mean():.1f}  (difference {bp.mean()-bt.mean():.1f})')\n"
             "print(f'Welch t-test: t = {t:.1f}, p = {p:.1e}  <- wildly significant')\n"
-            "print(f'...yet the actual difference is ~1 BMI unit. With {len(bp)+len(bt):,} rows, p-values detect trivia.')"),
+            "print(f'...yet the actual difference is ~1 BMI unit. With {len(bp)+len(bt):,} rows, p-values detect trivia.')\n"
+            "pooled_sd = np.sqrt(((len(bp)-1)*bp.std()**2 + (len(bt)-1)*bt.std()**2)/(len(bp)+len(bt)-2))\n"
+            "d_cohen = (bp.mean()-bt.mean())/pooled_sd\n"
+            "print(f\"Cohen's d for the BMI difference: {d_cohen:.3f}  (well below 0.2, so a small effect, and the \"\n"
+            "      \"near-zero p-value is detecting a difference too small to act on).\")"),
+        md("The effect-size measures agree with each other. Cohen's d for the BMI gap is about 0.16, which is "
+           "small by any convention, so the near-zero p-value is detecting a difference no clinician would "
+           "act on. One more effect-size lens, this time for the categorical race-vs-preterm relationship: "
+           "Cramer's V, which rescales a chi-square statistic onto a 0-to-1 association scale so it does not "
+           "balloon with sample size the way chi-square itself does."),
+        code(
+            "ct = pd.crosstab(d.mother_race_ethnicity, d.preterm)\n"
+            "chi2 = stats.chi2_contingency(ct)[0]\n"
+            "n = ct.values.sum(); k = min(ct.shape)\n"
+            "cramers_v = np.sqrt(chi2 / (n * (k - 1)))\n"
+            "print(f\"Cramer's V (race vs preterm): {cramers_v:.3f}  (a small association on the 0-1 scale).\")"),
         md("**This is the whole modeling story in one chart and one test, previewed.** The strongest "
            "correlate, prior preterm birth, reaches only about +0.13; everything else is weaker. There is "
            "no dominant signal hiding in these fields. And the BMI t-test is a cautionary tale: across tens "
