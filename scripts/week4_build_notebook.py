@@ -47,13 +47,22 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import matplotlib.pyplot as plt
 
 warnings.filterwarnings("ignore")
 
+RNG = 7
 REPORTS = Path("..") / "reports"
 R = json.loads((REPORTS / "week4_boosting_fairness.json").read_text())
 W3 = json.loads((REPORTS / "week3_baseline_metrics.json").read_text())
+
+# Each notebook stands on its own, so we load a slim projection of the modeling matrix here (the
+# leakage-safe pre-delivery features from Week 2) to show real rows and compute live group base rates.
+DATA = Path("..") / "data" / "processed" / "modeling_full_2018_2024.parquet"
+SAMPLE_COLS = ["preterm", "split", "mother_race_ethnicity", "mager", "bmi",
+               "medical_risk_count", "rf_ppterm"]
+mdf = pl.read_parquet(DATA, columns=SAMPLE_COLS)
 
 PALETTE = {"blue": "#0072B2", "orange": "#E69F00", "green": "#009E73", "red": "#D55E00",
            "purple": "#CC79A7", "sky": "#56B4E9", "yellow": "#F0E442", "grey": "#999999", "ink": "#1a1a2e"}
@@ -99,6 +108,10 @@ def build():
             "print(f\"Held-out set: {R['held_out_n']:,} singleton births\")\n"
             "print(f\"Held-out AUC-ROC {R['held_out_auc_roc']:.3f}, AUC-PR {R['held_out_auc_pr']:.3f}, \"\n"
             "      f\"ECE {R['held_out_ece']:.4f}\")"),
+        md("So the notebook stands on its own, here are real rows of the matrix the booster trains on: "
+           "the leakage-safe pre-delivery features carried over from Week 2. The `split` column marks the "
+           "deterministic partitions, and the held-out slice stays untouched until the final reporting above."),
+        code("mdf.sample(5, seed=RNG).to_pandas()"),
         # ---- boost ----
         md(anchor("boost", "Does boosting move the ceiling?") + "\n\n"
            "The literature is clear that gradient-boosted trees are the strongest models on tabular data, "
@@ -137,14 +150,36 @@ def build():
             "print('tradeoff EQUAL across race groups? That is the fairness question.')"),
         # ---- fairness ----
         md(anchor("fairness", "The first fairness audit") + "\n\n"
-           "Now the audit. For each race group versus NH White (the reference), we compute three metrics "
-           "at that single threshold:\n\n"
-           "- **Equal opportunity** (the gap in true-positive rate, i.e. sensitivity). A *negative* value "
-           "is the harmful case: it means the model misses *more* real preterm births for that group.\n"
-           "- **Disparate impact** (the ratio of how often each group is flagged). Well above 1 means the "
-           "group is flagged more often than NH White.\n\n"
+           "Before the metrics, the one fact that drives everything below: the true preterm rate differs by "
+           "group. This is the same 4.7-point gap I measured in Week 2, and it is real, not an artifact of "
+           "the model. A single fixed risk threshold flags a larger share of any group whose underlying rate "
+           "is higher, so the disparate impact seen later is mechanical, not a coding bug. Race here is a "
+           "marker of exposure to racism, not a biological cause of that gap."),
+        code(
+            "gb = (mdf.filter(pl.col('preterm').is_not_null() & pl.col('mother_race_ethnicity').is_not_null())\n"
+            "        .group_by('mother_race_ethnicity').agg(rate=pl.col('preterm').mean(), n=pl.len()).sort('rate'))\n"
+            "print(\"True preterm prevalence by group (why a single threshold flags some groups more):\")\n"
+            "for r in gb.iter_rows(named=True):\n"
+            "    print(f\"  {r['mother_race_ethnicity']:<16} {r['rate']*100:5.2f}%   (n={r['n']:,})\")\n"
+            "print(\"\\nAt one fixed risk threshold, a group with higher TRUE prevalence is flagged more often. \"\n"
+            "      \"That is the mechanical source of the disparate impact seen below, not a coding bug.\")"),
+        md("Now the audit. For each race group versus NH White (the reference), we compute three metrics "
+           "at that single threshold. It helps to read them through a confusion-matrix frame: for a given "
+           "group, a true positive (TP) is a real preterm birth the model flagged, a false negative (FN) is "
+           "a real preterm birth it missed, a false positive (FP) is a term birth it flagged, and a true "
+           "negative (TN) is a term birth it left alone.\n\n"
+           "- **Equal opportunity** is the gap in the true-positive rate, TP / (TP + FN), which is just "
+           "sensitivity, measured against the NH White reference. A *positive* value means the model catches "
+           "a *higher* share of that group's real preterm births than for NH White. A *negative* value is "
+           "the harmful case: it misses *more* of that group's real preterm births.\n"
+           "- **Demographic parity** is the gap in the positive-prediction rate, (TP + FP) / (all), against "
+           "the reference: how often the group is flagged at all, regardless of outcome.\n"
+           "- **Disparate impact** is the *ratio* of those positive-prediction rates. The EEOC four-fifths "
+           "rule flags a ratio below 0.8 as a caveated reference point; above 1 means the group is flagged "
+           "more often than NH White. It is a reference frame, not the headline.\n\n"
            "Each equal-opportunity gap carries a bootstrap confidence interval and a stratified "
-           "permutation-test p-value (Benjamini-Hochberg corrected for multiple comparisons). Let me plot "
+           "permutation-test p-value, Benjamini-Hochberg corrected across the family of per-group "
+           "comparisons so that millions of rows do not manufacture spurious significance. Let me plot "
            "the equal-opportunity gaps first."),
         code(
             "rows = [r for r in R['fairness'] if r.get('status') != 'suppressed']\n"
@@ -161,12 +196,13 @@ def build():
             "      'Equal-opportunity difference vs NH White (TPR gap)', '')\n"
             "plt.tight_layout(); plt.show()"),
         code(
-            "print(f\"{'group':<16}{'equal-opp diff':>15}{'disparate impact':>18}   BH p\")\n"
+            "print(f\"{'group':<16}{'equal-opp diff':>15}{'dem-parity diff':>17}{'disparate impact':>18}   BH p\")\n"
             "for r in sorted(R['fairness'], key=lambda r: -r.get('equal_opportunity_diff', -9)):\n"
             "    if r.get('status') == 'suppressed':\n"
             "        print(f\"{r['group']:<16}{'suppressed (small cell)':>35}\"); continue\n"
             "    sig = '*' if r['eo_pvalue_bh'] < 0.05 else ''\n"
             "    print(f\"{r['group']:<16}{r['equal_opportunity_diff']:>+15.3f}\"\n"
+            "          f\"{r['demographic_parity_diff']:>+17.3f}\"\n"
             "          f\"{r['disparate_impact_ratio']:>18.2f}   {r['eo_pvalue_bh']:.3f}{sig}\")"),
         # ---- read ----
         md(anchor("read", "Reading the fairness result honestly") + "\n\n"
@@ -180,17 +216,33 @@ def build():
            "So where is the cost? It shows up as **disparate impact**: NH Black mothers are flagged about "
            "2.7 times as often as NH White mothers. That is not a bug in the model, it is a direct "
            "consequence of the real disparity we measured in Week 2: NH Black mothers genuinely have a "
-           "higher preterm rate (12.3% versus 7.5%), so a single risk threshold flags more of them. "
-           "Whether that is acceptable is a genuine value judgment, disparate impact versus disparate "
-           "treatment, and it is exactly the tradeoff the mitigation work will examine. It is not "
-           "something a metric alone can settle."),
-        md("A note on rigor, because large samples make it easy to overclaim. Every gap above is measured "
-           "with a confidence interval and a permutation test, and corrected for multiple comparisons. The "
-           "significant results stay significant, but this is still **one model at one operating point**. "
-           "Move the threshold and the tradeoff between equal opportunity and disparate impact moves with "
-           "it. That is why the next week treats mitigation as a set of tradeoffs to compare, not a "
-           "problem to declare solved. Race remains a marker of exposure to racism, not a biological "
-           "cause, and nothing here is a clinical tool."),
+           "higher preterm rate (12.3% versus 7.5%), so a single risk threshold flags more of them."),
+        md("It is worth sitting with the ethics of this rather than rushing past it. The positive "
+           "equal-opportunity result, higher sensitivity paired with higher flagging for higher-risk groups, "
+           "reflects genuinely higher prevalence: the model is not inventing risk, it is tracking a real "
+           "association. Whether higher flagging is acceptable is a value judgment, not a statistic. One "
+           "obvious fix, **race-specific thresholds** (a mitigation I plan to test later, not something done "
+           "here), would equalize the flagging rate and close disparate impact, but it does so by treating "
+           "people differently by race, which is disparate treatment and sits in direct tension with "
+           "disparate-impact law. The two anti-discrimination frames pull against each other, and no metric "
+           "resolves that tension for us. I am examining it honestly here, not settling it. Race remains a "
+           "marker of exposure to racism, not a biological cause of the gap, and nothing here is a clinical "
+           "tool: these are associational patterns in administrative data, not statements about any "
+           "individual."),
+        md("Two points on rigor and framing, because large samples make it easy to overclaim. First, this "
+           "whole picture is reported at **one screening operating point**: the threshold set for about 60% "
+           "sensitivity on a tuning split, then applied to the held-out. Equal opportunity and disparate "
+           "impact are two views of that same operating point, and they trade against each other as the "
+           "threshold moves. Loosen the threshold and more of every group is flagged, tightening the "
+           "sensitivity gaps while the flagging ratios shift; tighten it and the reverse. There is no single "
+           "threshold that zeroes both at once while the underlying rates differ. Second, every gap above is "
+           "measured with a bootstrap confidence interval and a stratified permutation test, "
+           "Benjamini-Hochberg corrected: BH controls the false-discovery rate across the family of "
+           "per-group comparisons, so with millions of rows we do not read spurious significance into noise. "
+           "The significant results stay significant, but it is still one model at one point. That is why the "
+           "next week treats mitigation as a set of tradeoffs to compare, not a problem to declare solved. "
+           "Race remains a marker of exposure to racism, not a biological cause, and nothing here is a "
+           "clinical tool."),
         # ---- plan ----
         md(anchor("plan", "The plan from here") + "\n\n"
            "Four weeks in, the shape of the honest story is clear: individual prediction from birth "
