@@ -198,25 +198,44 @@ def nb_01():
         [("problem", "The problem: preterm birth and equity"),
          ("questions", "The questions I want this project to answer"),
          ("source", "Where the data comes from"),
+         ("governance", "Data provenance and governance"),
          ("audit", "Acquisition Audit"),
+         ("lifecycle", "Where this sits in the data-science lifecycle"),
          ("scope", "Scope for this week, and what comes next")])
     cells += [
         md(anchor("problem", "The problem: preterm birth and equity") + "\n\n"
            "**Preterm birth**, delivery before 37 completed weeks of gestation, is the leading cause of "
            "neonatal death and a major driver of lifelong neurodevelopmental and cardiometabolic disease. "
+           "The [WHO](https://www.who.int/news-room/fact-sheets/detail/preterm-birth) sorts it into 3 "
+           "sub-categories by how early the birth is: extremely preterm (before 28 weeks), very preterm "
+           "(28 to under 32 weeks), and moderate-to-late preterm (32 to under 37 weeks). The scale is "
+           "large: the WHO estimates about 13.4 million preterm births worldwide in 2020, and complications "
+           "of prematurity are the leading cause of death in children under 5. Our target column collapses "
+           "all of this into 1 flag (born before 37 weeks or not), which is the standard public-health "
+           "definition and the one the certificate supports.\n\n"
            "In the United States it is also one of the most stubborn racial inequities in all of public "
            "health. Non-Hispanic (NH) Black infants are born preterm far more often than NH White infants, "
            "and Black women die of pregnancy-related causes at "
            "[more than three times](https://www.kff.org/racial-equity-and-health-policy/racial-disparities-in-maternal-and-infant-health-current-status-and-key-issues/) "
            "the rate of White women. The part that has always struck is that this gap does not close "
            "with education or income, which is the first hint that the usual socioeconomic story is "
-           "incomplete.\n\n"
+           "incomplete. A framing I hold to for the whole project: **race here is a social construct and a "
+           "marker of exposure to racism and structural barriers, never a biological cause** of preterm "
+           "birth, and nothing in these notebooks is a clinical tool. This is educational research, and it "
+           "speaks in associational language, not causal claims.\n\n"
+           "One number to set expectations. The CDC/NCHS provisional 2024 figure "
+           "([VSRR 38](https://www.cdc.gov/nchs/data/vsrr/vsrr038.pdf)) puts the US preterm rate at 10.41%, "
+           "but that is an *all-births* headline. This project studies *singletons* only. Multiples "
+           "(twins, triplets, and more) are about 60% preterm and are excluded by design, because pooling "
+           "them in would swamp the singleton signal we care about. So we expect our overall singleton rate "
+           "to land meaningfully below 10.4%, and the EDA will check exactly that.\n\n"
            "So this project has 2 motivations. First, can we predict preterm birth from "
            "information available *before* delivery? If we could, that would help clinicians target care. "
            "Second, and more importantly, how equitable is the outcome across race and ethnicity, and how "
            "much of the disparity can measured factors actually explain? We care about the second question "
            "more, because a prediction model that ignores the equity context would be worse than useless.\n\n"
-           "Sources: [CDC/NCHS NVSS](https://www.cdc.gov/nchs/data/vsrr/vsrr038.pdf), "
+           "Sources: [WHO preterm-birth fact sheet](https://www.who.int/news-room/fact-sheets/detail/preterm-birth), "
+           "[CDC/NCHS VSRR 38](https://www.cdc.gov/nchs/data/vsrr/vsrr038.pdf), "
            "[March of Dimes](https://www.marchofdimes.org/peristats/data), "
            "[KFF](https://www.kff.org/racial-equity-and-health-policy/racial-disparities-in-maternal-and-infant-health-current-status-and-key-issues/)."),
         md(anchor("questions", "The questions we want this project to answer") + "\n\n"
@@ -246,6 +265,32 @@ def nb_01():
            "project studies *singletons* only (multiples are excluded by design because they are about 60% "
            "preterm and would swamp the signal), so we expect our overall rate to land meaningfully below "
            "10.4%."),
+        md(anchor("governance", "Data provenance and governance") + "\n\n"
+           "Because so much rides on trusting these files, it is worth writing down where they come from "
+           "and under what rules, before we compute a single statistic.\n\n"
+           "- **Near-census, not a survey.** The "
+           "[National Vital Statistics System](https://www.cdc.gov/nchs/nvss/about_nvss.htm) registers "
+           "essentially every birth in the country. NCHS works through the vital-registration systems of "
+           "the 50 states, DC, New York City, and the territories, so coverage is meant to be the whole "
+           "population rather than a sampled slice.\n"
+           "- **Where the items come from.** The demographic and clinical fields originate on the "
+           "hospital worksheet and the facility birth record: some are transcribed from the medical chart, "
+           "others are reported by the mother. Knowing which is which matters for the bias notes in "
+           "notebook 02.\n"
+           "- **1 stable form across the window.** Every US jurisdiction had adopted the "
+           "[2003 revision](https://www.cdc.gov/nchs/nvss/revisions-of-the-us-standard-certificates-and-reports.htm) "
+           "of the birth certificate by 2016, so all of 2018 to 2024 sits on the same form with the same "
+           "fields. That is what makes pooling the years legitimate rather than an apples-to-oranges mix.\n"
+           "- **Privacy and ethics.** The public-use files are de-identified and, as public secondary data, "
+           "the analysis is IRB-exempt. There is nothing in them that identifies an individual mother or "
+           "infant.\n"
+           "- **No geography post-2005.** For privacy the public-use files carry no state or county "
+           "identifiers, so any state-level comparison later has to come from separate CDC WONDER "
+           "aggregates rather than from these rows. That is noted as PLANNED work for a later week, not "
+           "something this week can do.\n\n"
+           "The practical upshot for this notebook: because the source is a near-census on a single stable "
+           "form, our coverage should land near 100% of singleton births each year, which is exactly the "
+           "acquisition audit below."),
         md(anchor("audit", "Acquisition audit") + "\n\n"
            "Even with the complete files, we owe a check that what landed on disk matches the national "
            "totals, because a quietly truncated download or a botched singleton filter would show up here. "
@@ -263,17 +308,26 @@ def nb_01():
             "print(f'In total we hold {df.shape[0]:,} singleton rows, about '\n"
             "      f'{df.shape[0]/sing_total*100:.1f}% of the ~{sing_total/1e6:.1f}M published singleton births in this window.')\n"
             "frac"),
-        md("Let me see that coverage as a chart. With the complete files the bars should sit right around "
-           "100% every year (a touch over, because the published-singleton denominator is an approximation "
-           "and 2024 is provisional)."),
+        md("The exact numbers behind the chart, printed so nothing hides in the bars: our count, the "
+           "approximate published singleton count, and the coverage ratio for each year."),
         code(
-            "fig, ax = plt.subplots(figsize=(7.8, 3.6))\n"
-            "ax.bar(frac['year'].astype(str), frac['coverage_%'], color=PALETTE['sky'])\n"
-            "for i, v in enumerate(frac['coverage_%']): ax.text(i, v+0.6, f'{v:.0f}%', ha='center', fontsize=9)\n"
-            "ax.axhline(100, ls=':', color=PALETTE['grey'])\n"
-            "style(ax, 'Our singleton counts track the published totals every year (complete files)',\n"
+            'print("Coverage of published singleton births, per year (values behind the chart):")\n'
+            "for _, r in frac.iterrows():\n"
+            "    print(f\"  {int(r['year'])}: our {int(r['our_singletons']):>9,}  \"\n"
+            "          f\"vs published ~{int(r['published_singletons']):>9,}  = {r['coverage_%']:.1f}%\")"),
+        md("Let me see that coverage as an interactive chart. With the complete files the bars should sit "
+           "right around 100% every year (a touch over, because the published-singleton denominator is an "
+           "approximation and 2024 is provisional). Hover any bar for its exact value."),
+        code(
+            "fig = go.Figure(go.Bar(x=frac['year'].astype(str), y=frac['coverage_%'],\n"
+            "                       marker_color=PALETTE['sky'],\n"
+            "                       text=[f'{v:.1f}%' for v in frac['coverage_%']], textposition='outside',\n"
+            "                       hovertemplate='%{x}: %{y:.1f}% of published singletons<extra></extra>'))\n"
+            "fig.add_hline(y=100, line_dash='dot', line_color=PALETTE['grey'])\n"
+            "fig.update_yaxes(range=[0, max(105, frac['coverage_%'].max()*1.1)])\n"
+            "ptmpl(fig, 'Our singleton counts track the published totals every year (complete files)',\n"
             "      'Birth year', 'Our count as % of published singletons')\n"
-            "ax.set_ylim(0, max(105, frac['coverage_%'].max()*1.1)); plt.tight_layout(); plt.show()"),
+            "fig.show()"),
         md("**Reading the audit**\n\n"
            "1. **We now have essentially the whole singleton population for each year, not a sample.** "
            "Coverage lands right around 100% every year (the table reads 100 to 101 percent, slightly over "
@@ -287,6 +341,45 @@ def nb_01():
            "than an uneven sample. That said, I still default to **rates** for cross-year comparison, "
            "because rates are the right unit for a public-health question and are robust to the small "
            "year-to-year coverage differences from missing-target records."),
+        md(anchor("lifecycle", "Where this sits in the data-science lifecycle") + "\n\n"
+           "It helps to step back and place this week honestly on the full data-science lifecycle, so it is "
+           "clear what the foundation already covers versus what later notebooks will build. The stages "
+           "below are grouped: Covered (weeks 1 to 4), Planned (later weeks), or Out of scope for this "
+           "project. This is a map, not a claim that everything is done.\n\n"
+           "| Lifecycle stage | Status | Where |\n"
+           "|---|---|---|\n"
+           "| Problem / business understanding | Covered | This notebook |\n"
+           "| Data governance and regulatory context | Covered | This notebook |\n"
+           "| Data acquisition and ingestion | Covered | This notebook |\n"
+           "| Data validation and schema checks | Covered | Notebook 02 |\n"
+           "| Data-quality assessment, cleaning, missing-value and outlier treatment | Covered | Notebook 02, 03 |\n"
+           "| EDA, descriptive stats, distribution and correlation analysis | Covered | Notebook 03 |\n"
+           "| Hypothesis testing (p-values, confidence intervals, effect sizes) | Covered | Notebook 03 |\n"
+           "| Feature engineering, encoding, interaction features | Covered | Week 2 |\n"
+           "| Leakage prevention and train / test / held-out splits | Covered | Week 2 |\n"
+           "| Supervised baselines and gradient boosting | Covered | Weeks 3 to 4 |\n"
+           "| Hyperparameter search (Optuna) | Covered | Week 4 |\n"
+           "| Calibration and threshold tuning | Covered | Week 3 |\n"
+           "| Evaluation metrics (AUC-ROC, AUC-PR, Brier, ECE / MCE) | Covered | Weeks 3 to 4 |\n"
+           "| First fairness evaluation (equal opportunity, demographic parity, disparate impact) with significance control | Covered | Week 4 |\n"
+           "| Visualization and storytelling | Covered | All week-1 notebooks and the dashboard |\n"
+           "| Deep-learning benchmark and interpretability | Planned | Later week |\n"
+           "| Ensemble / stacking and final model selection | Planned | Later week |\n"
+           "| Full fairness mitigation and tradeoff tables | Planned | Later week |\n"
+           "| SHAP interpretability and decomposition of the racial gap | Planned | Later week |\n"
+           "| Uncertainty / robustness and out-of-time validation | Planned | Later week |\n"
+           "| Model card and datasheet | Planned | Later week |\n"
+           "| Deployment (Streamlit) and monitoring | Planned | Later week |\n"
+           "| CDC WONDER aggregate state context and NHANES external sanity check | Planned | Later week |\n"
+           "| Streaming ingestion | Out of scope | Batch public-use files, no stream |\n"
+           "| A/B tests and RCTs | Out of scope | Observational data only |\n"
+           "| Row-level geographic joins | Out of scope | No geography in public-use files |\n"
+           "| RCT-grade causal inference | Out of scope | Associational study, not causal |\n\n"
+           "The Covered rows are the spine of the first 4 weeks. The Planned rows are the work that the EDA "
+           "will inform but that later notebooks build, so throughout this week they read as intent, not as "
+           "results. The Out-of-scope rows are honest boundaries: they are either impossible with these "
+           "de-identified batch files (streaming, geography) or the wrong tool for an observational "
+           "dataset (randomized experiments, causal inference)."),
         md(anchor("scope", "Scope for this week, and what comes next") + "\n\n"
            "**This week** is acquisition, exploration, data-quality auditing, EDA, and visualization. That "
            "is the work in these three notebooks and the dashboard.\n\n"
@@ -687,7 +780,7 @@ def main() -> None:
     for num, slug, _ in NOTEBOOKS:
         nb = nbf.v4.new_notebook()
         nb.cells = BUILDERS[num]()
-        nb.metadata = {"kernelspec": {"display_name": "Python 3", "language": "python",
+        nb.metadata = {"kernelspec": {"display_name": ".venv", "language": "python",
                                       "name": "python3"},
                        "language_info": {"name": "python"}}
         out = NBDIR / fname(num, slug)
