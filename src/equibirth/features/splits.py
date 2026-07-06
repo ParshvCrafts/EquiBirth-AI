@@ -91,6 +91,58 @@ def assign_splits(
     return pl.Series("split", labels)
 
 
+def stratified_subsample(
+    df: pl.DataFrame,
+    n: int,
+    *,
+    stratify_cols: list[str] | None = None,
+    seed: int = 42,
+) -> pl.Series:
+    """Return a boolean mask selecting ~``n`` rows, stratified to preserve the outcome/race mix.
+
+    Used to draw a tractable working sample from the complete ~25M-row population for model
+    development, while the full-population outcome audit still runs on every row (SPEC FR5/FR8.1:
+    separate the outcome equity audit from the model-performance audit). Selection is proportional
+    within each stratum (outcome x race/ethnicity x year by default), so the sample's marginal
+    distributions match the population. Deterministic given the seed. If ``n`` is at least the
+    population size, every row is selected.
+    """
+    total = df.height
+    if n >= total or total == 0:
+        return pl.Series("selected", [True] * total)
+
+    stratify_cols = stratify_cols or DEFAULT_STRATIFY
+    key = _strata_key(df, stratify_cols)
+    rng = np.random.default_rng(seed)
+    frac = n / total
+    selected = np.zeros(total, dtype=bool)
+
+    # Proportional allocation within each stratum, with largest-remainder rounding so the total
+    # lands exactly on ``n`` and no stratum is silently dropped.
+    order = np.argsort(key, kind="stable")
+    unique, starts = np.unique(key[order], return_index=True)
+    bounds = list(starts) + [total]
+    floors, remainders = [], []
+    for i in range(len(unique)):
+        idx = order[bounds[i]:bounds[i + 1]]
+        exact = len(idx) * frac
+        take = int(np.floor(exact))
+        floors.append((idx, take))
+        remainders.append(exact - take)
+    allocated = sum(t for _, t in floors)
+    leftover = n - allocated
+    # hand out the leftover to the strata with the largest fractional remainder
+    for j in np.argsort(remainders)[::-1][:leftover]:
+        idx, take = floors[j]
+        floors[j] = (idx, min(take + 1, len(idx)))
+    for idx, take in floors:
+        if take <= 0:
+            continue
+        chosen = rng.choice(idx, size=min(take, len(idx)), replace=False)
+        selected[chosen] = True
+    return pl.Series("selected", selected)
+
+
 def save_splits(labels: pl.Series, path: str | Path) -> Path:
     """Persist the split labels to Parquet so the partition is fixed across runs."""
     path = Path(path)
