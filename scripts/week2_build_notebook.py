@@ -158,9 +158,14 @@ def build() -> list:
            "a large racial disparity that education does not close. Let me reload the full data and "
            "confirm the headline rate live before building anything on top of it."),
         code(
+            "import gc\n"
             "df = load_years(YEARS)\n"
             "valid = df.filter(pl.col('preterm').is_not_null())\n"
-            "print(f'Complete singleton population 2018-2024: {df.height:,} rows x {df.width} raw columns')\n"
+            "# Capture the raw shape/columns, then free the ~3GB full frame: everything below works from\n"
+            "# 'valid' (same columns) and a 300K sample, so keeping 'df' resident only risks the kernel.\n"
+            "raw_rows, raw_cols, RAW_COLUMNS = df.height, df.width, df.columns\n"
+            "del df; gc.collect()\n"
+            "print(f'Complete singleton population 2018-2024: {raw_rows:,} rows x {raw_cols} raw columns')\n"
             "print(f'Overall singleton preterm rate: {valid[\"preterm\"].mean()*100:.2f}%')"),
         md("About 8.6% across roughly 24.9 million singleton births, matching Week 1 exactly. Now the "
            "central question: which of these raw columns are we actually allowed to use?"),
@@ -184,7 +189,7 @@ def build() -> list:
             "excluded = sorted(schema.LEAKAGE_DETECTOR_VARS)\n"
             "print(f'{len(excluded)} raw columns are classified as post-delivery / outcome-entangled and BARRED:')\n"
             "print(', '.join(excluded[:18]), '...')\n"
-            "present = [c for c in excluded if c in df.columns]\n"
+            "present = [c for c in excluded if c in RAW_COLUMNS]\n"
             "print(f'\\n{len(present)} of them are physically present in our files (so they COULD leak in if we were careless).')"),
         md("So the danger is concrete: dozens of these near-perfect predictors sit right there in the "
            "raw file. The question is what happens if we let them in. Rather than argue about it, let me "
@@ -213,6 +218,66 @@ def build() -> list:
            "gap between that honest number and this near-perfect leaky one is exactly what the coming "
            "weeks are set up to measure. Getting the honest number, whatever it turns out to be, is the "
            "point."),
+        md("The combined 0.92 is damning, but it hides which fields do the damage. So let me take each "
+           "barred field on its own and ask a narrower question: how well does that single column, with "
+           "nothing else, predict preterm? A field that scores high alone is not just guilty by "
+           "association with the set; it is a leak in its own right. This is why the exclusion list bars "
+           "each field individually, not merely the group."),
+        code(
+            "leaky_fields = ['dbwt', 'apgar5', 'ab_nicu', 'ld_ster', 'previs', 'me_rout']\n"
+            "present = [c for c in leaky_fields if c in demo.columns]\n"
+            "print(\"How strong is each BARRED field ALONE at predicting preterm (univariate AUC)?\")\n"
+            "rows = []\n"
+            "for c in present:\n"
+            "    au = univariate_auc(demo, c, target='preterm')\n"
+            "    rows.append((c, au))\n"
+            "for c, au in sorted(rows, key=lambda r: -r[1]):\n"
+            "    print(f\"  {c:<10} univariate AUC = {au:.3f}\")\n"
+            "print(f\"\\nCombined, these reach ~{leak_auc:.2f}. Individually several already dwarf the honest \"\n"
+            "      \"pre-delivery ceiling (which the coming weeks will show lands near 0.65), which is why each is \"\n"
+            "      \"barred, not just the set.\")"),
+        md("Read top to bottom, this is the leakage story field by field. **Birthweight (`dbwt`) alone "
+           "scores about 0.89**, nearly the entire combined signal, because it is recorded at delivery "
+           "and is largely a consequence of how long the pregnancy lasted (more on this next). **NICU "
+           "admission (`ab_nicu`, about 0.72)** happens after birth and is far more likely for a preterm "
+           "infant. **Antenatal steroids (`ld_ster`, about 0.64)** are given precisely because a preterm "
+           "delivery was anticipated, so the field encodes the clinician's expectation of the outcome. "
+           "**Total prenatal visits (`previs`, about 0.67)** are mechanically capped by gestation length. "
+           "**The 5-minute Apgar (`apgar5`, about 0.62)** is scored 5 minutes after the baby is out, and "
+           "**delivery route (`me_rout`, about 0.59)** is recorded at delivery. Every one of them is "
+           "known only at or after birth, and several on their own already clear a bar that an honest "
+           "pre-delivery model is unlikely to reach. The coming weeks will report that honest ceiling; I "
+           "expect it near 0.65, but that is a forward look, not a result yet."),
+        md("Birthweight is worth pausing on, because it is the single most tempting field to keep: it is "
+           "numeric, always present, and enormously predictive. That is exactly the trap. Let me show "
+           "*why* it predicts so well, which is the whole reason it cannot be used."),
+        code(
+            "bw = (valid.filter(pl.col('dbwt').is_not_null() & (pl.col('dbwt') < 9000))\n"
+            "        .group_by('preterm').agg(mean_bw=pl.col('dbwt').mean(), n=pl.len()).sort('preterm'))\n"
+            "print(\"Mean birthweight (grams) by outcome (why dbwt leaks):\")\n"
+            "for r in bw.iter_rows(named=True):\n"
+            "    lab = 'preterm' if r['preterm'] == 1 else 'term'\n"
+            "    print(f\"  {lab:<8} {r['mean_bw']:.0f} g   (n={r['n']:,})\")\n"
+            "print(\"\\nBirthweight is largely a CONSEQUENCE of gestation length, so a model using it is reading the \"\n"
+            "      \"answer off the outcome. It is recorded at delivery and cannot exist when a prediction is made.\")"),
+        md("Preterm infants average roughly 2,400 grams against roughly 3,400 for term, a gap of about a "
+           "kilogram. That is not a subtle correlation a model has to work to find; it is close to reverse "
+           "causation. Birthweight accrues over the weeks of gestation, so a shorter pregnancy mechanically "
+           "produces a lighter baby. Using `dbwt` to predict preterm is therefore close to using the "
+           "outcome to predict itself, and the field does not even exist at the moment a real prediction "
+           "would be made (before the birth). This is why it is barred despite being the most predictive "
+           "single column in the file."),
+        md("The prenatal-visit count deserves the same scrutiny, for a subtler reason. Total prenatal "
+           "visits are mechanically capped by how long the pregnancy lasts: a delivery at 30 weeks simply "
+           "cannot accumulate as many visits as one at 40 weeks, regardless of the mother's engagement "
+           "with care. So the tempting reading, *fewer visits implies higher preterm risk*, is partly an "
+           "artifact of the outcome shortening the window in which visits could occur (the reverse-causal "
+           "direction the Kotelchuck / APNCU adequacy-of-care literature is careful about: "
+           "[APNCU index overview](https://www.mchlibrary.org/databases/HSNRCPDFs/Overview_APCUIndex.pdf)). "
+           "That is why `previs` and any APNCU-style adequacy recode built on the raw visit count are "
+           "barred, and why the pipeline keeps only a gated binary first-trimester-care flag, which "
+           "records *when* care began rather than *how many* visits the (possibly shortened) pregnancy "
+           "allowed."),
         # ---- matrix ----
         md(anchor("matrix", "Building the leakage-safe feature matrix") + "\n\n"
            "Now the constructive half. I call the tested `build_modeling_frame`, which keeps only "
@@ -234,6 +299,48 @@ def build() -> list:
            "deliberately excluded because it is diagnosed mid-pregnancy and can *cause* a preterm "
            "delivery through induction. That care matters: a composite is a classic way for a leaky "
            "field to sneak in through the back door."),
+        md("A word on the encoding choices `build_modeling_frame` makes, since they are the context the "
+           "later modeling notebooks rely on and they are deliberate rather than default:\n\n"
+           "- **Ordinal for education.** Education is genuinely ordered (more schooling is a rank, not an "
+           "unordered label), so it stays a single ordered numeric rather than exploding into one-hot "
+           "columns.\n"
+           "- **One-hot for the nominal categoricals**: race/ethnicity, payment source, and marital "
+           "status. These have no natural order, so encoding them as ordered integers would invent a "
+           "ranking that is not there.\n"
+           "- **Kept numeric** for the genuinely continuous fields: maternal age, pre-pregnancy BMI, and "
+           "the parity counts (prior live and prior dead births). Age is *also* kept as a U-shaped bracket "
+           "alongside the raw value, because risk rises at both the young and older ends.\n"
+           "- **Y/N flags mapped to 1/0**, with anything else (including the 'U' unknown code) left null "
+           "rather than silently coerced to 0.\n"
+           "- **The enumerated medical-risk composite**: exactly pre-pregnancy diabetes + pre-pregnancy "
+           "hypertension + prior preterm + prior cesarean. Gestational diabetes is deliberately EXCLUDED "
+           "because it is diagnosed mid-pregnancy and is a timing leak (it can cause a preterm delivery "
+           "through induction), so it is not a fair pre-pregnancy predictor.\n\n"
+           "One thing that has *already* happened, upstream, and does not clutter this layer: "
+           "de-sentinelling. Birth-certificate 'unknown / not stated' codes (a per-variable map in the "
+           "ingest step, never a single global value, so a legitimate 9 prenatal visits or parity 9 "
+           "survives) were converted to true nulls when the cleaned files were written. So the feature "
+           "layer sees honest nulls, not sentinel numbers masquerading as data, and imputation is left to "
+           "model time (a PLANNED step for the modeling weeks) rather than being baked in here."),
+        md("Finally, the same medical-risk gradient I sketched in Week 1 as an exploratory cross-tab, now "
+           "recomputed on the FULL population as the exact engineered composite the pipeline builds "
+           "(the enumerated sum of the four pre-pregnancy flags). If the feature is worth engineering, it "
+           "should show a clean dose-response: more risk flags, higher preterm rate."),
+        code(
+            "mr = (valid.with_columns(\n"
+            "        pl.sum_horizontal([(pl.col(c).str.to_uppercase() == \"Y\").cast(pl.Int8)\n"
+            "                           for c in schema.MEDICAL_RISK_COMPOSITE_COMPONENTS if c in valid.columns])\n"
+            "        .alias('risk_n'))\n"
+            "      .group_by('risk_n').agg(rate=pl.col('preterm').mean(), n=pl.len()).sort('risk_n'))\n"
+            "print(\"Medical-risk count vs preterm rate (full data; the composite the pipeline builds):\")\n"
+            "for r in mr.iter_rows(named=True):\n"
+            "    print(f\"  {int(r['risk_n'])} flags: {r['rate']*100:5.1f}%   (n={r['n']:,})\")"),
+        md("A clean, monotone gradient on all 24.9 million singletons: the preterm rate climbs from about "
+           "8% at 0 flags toward roughly 60% at 4 flags. That is exactly the shape that makes the "
+           "composite worth engineering, and it confirms the Week 1 exploratory finding now as a first "
+           "class feature on the full data rather than a sample. The reading is strictly associational: "
+           "these are pre-pregnancy conditions correlated with the outcome, not a causal or clinical "
+           "claim, and the small-count high-flag cells carry wide uncertainty."),
         # ---- guards ----
         md(anchor("guards", "The guards that keep it honest") + "\n\n"
            "Discipline that lives only in my head is not discipline. So the leakage rules are enforced "
@@ -273,6 +380,14 @@ def build() -> list:
             "ax.grid(axis='y'); ax.set_xlim(0, (pdf['rate'].max()*100)*1.12); plt.tight_layout(); plt.show()\n"
             "b = pdf.loc['NH Black','rate']*100; w = pdf.loc['NH White','rate']*100\n"
             "print(f'NH Black {b:.2f}% vs NH White {w:.2f}%  ->  gap {b-w:.2f} percentage points, on the full population.')"),
+        md("For the record, here are the exact per-race rates behind the bars, so the chart is not the "
+           "only place the numbers live, plus the headline gap spelled out to two decimals."),
+        code(
+            "print(\"Per-race singleton preterm rate (%), complete 2018-2024 population (values behind the chart):\")\n"
+            "for r in pdf.index:\n"
+            "    print(f\"  {r:<16} {pdf.loc[r,'rate']*100:5.2f}%\")\n"
+            "print(f\"\\nNH Black {pdf.loc['NH Black','rate']*100:.2f}% minus NH White \"\n"
+            "      f\"{pdf.loc['NH White','rate']*100:.2f}% = {(pdf.loc['NH Black','rate']-pdf.loc['NH White','rate'])*100:.2f} pp gap.\")"),
         md("A **4.7-point** NH Black minus NH White gap, computed on every singleton birth in the "
            "country over seven years, not an estimate. And because it is the full census, even the "
            "smallest groups (NH NHOPI at about 67,000 births, NH AIAN at about 180,000) give reliable "
