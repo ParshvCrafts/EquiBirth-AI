@@ -158,6 +158,21 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
   250-300K held-out subsample (each AUC-PR resample on 1.5M rows is ~0.25s; the CI converges far sooner).
   Point metrics still use the full 1.5M held-out. Peak RSS stays ~4-6 GB, under the SPEC 8 GB budget.
 
+- [2026-07-06] D41 DECISION (deep learning; extends and firms up D34): no CUSTOM neural network will be
+  built for this project, and none is implemented yet. When the deep-learning week is reached it will
+  use proven implementations (FT-Transformer via rtdl and/or TabNet via pytorch-tabnet) purely as an
+  honest benchmark, with attention or feature-mask interpretability as the real deliverable, and an
+  optional TabPFN-2.5 experiment on a size-appropriate stratified subsample labeled experimental.
+  Evidence for expecting trees to lead and a bespoke network to add no value: live max absolute Pearson
+  correlation with the target among key numeric features is 0.131 (prior preterm), working-set
+  prevalence 0.0857, the published administrative/birth-certificate ceiling is roughly 0.62 to 0.70
+  AUC-ROC, tuned XGBoost/LightGBM already reach held-out AUC-ROC 0.657 (F19), the entire tree field plus
+  ensembles clustered within 0.008 AUC (F16), and Grinsztajn et al. (NeurIPS 2022,
+  https://arxiv.org/abs/2207.08815) show gradient-boosted trees remain state-of-the-art on tabular data
+  and that neural nets struggle with uninformative features and irregular targets (this dataset). A
+  hand-rolled network would add untested code and leakage/calibration risk with no expected accuracy
+  gain. Report whichever model wins honestly; the expectation is that trees lead.
+
 ## Phase 1 data acquisition
 
 - [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single

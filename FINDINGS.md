@@ -288,3 +288,49 @@ was independently recomputed and confirmed. Where they differ, the full-data fig
   throttles to ~0.8 MB/s, so a full pull times out. The ingestion pipeline is year-agnostic and tested;
   the representative spread-sample method validates 2024. Decide whether to (a) babysit full downloads
   for modeling-grade data or (b) use larger spread samples per year. Logged for Phase 2 planning.
+
+## Planned work (weeks 5+; not yet done)
+
+Forward plan for the notebooks that build on the calibrated, leakage-controlled foundation established
+in weeks 1-4. Nothing here is a finding yet; each item is scheduled, not completed. The order roughly
+follows the roadmap in plan.md Section 10.
+
+1. Deep-learning benchmark. Add FT-Transformer (rtdl) and/or TabNet (pytorch-tabnet) as an honest
+   benchmark against the gradient-boosted trees, with attention or feature-mask interpretability as the
+   real deliverable. We do NOT plan a custom hand-rolled network (see DECISION_LOG D41): the signal is
+   weak (live max absolute correlation with the target is about 0.13, prevalence about 8.6%) and the
+   honest administrative-data ceiling is roughly 0.62 to 0.70 AUC-ROC, which the tuned boosters already
+   reach, so trees are expected to lead (Grinsztajn et al., NeurIPS 2022). An optional TabPFN-2.5
+   experiment on a size-appropriate stratified subsample would be labeled experimental.
+2. Ensemble and final model selection. Out-of-fold stacked logistic meta-learner over the best base
+   models, recalibrated; select the primary model on validation and report on the held-out partition.
+3. Full fairness mitigation. Reweighting, Fairlearn reductions (ExponentiatedGradient), and
+   ThresholdOptimizer, each reported with its accuracy, fairness, and calibration tradeoff. The
+   disparate-treatment versus disparate-impact tension of race-specific thresholds is discussed, not
+   presented as solved.
+4. Explainability. Global SHAP for the best model and race-stratified SHAP, with dependence and partial
+   dependence plots stated associationally; any group-specific finding checked against the leakage
+   taxonomy before it is reported.
+5. Decomposition of the Black-White gap. Fairlie nonlinear decomposition (primary) or g-computation
+   (secondary) with a stated DAG, reporting the explained share as a range with the mandatory caveat
+   that the SES covariates are themselves products of structural racism, so the unexplained residual is
+   a lower bound.
+6. Race-stratified models. Separate models per major group (at least 10K training rows) comparing top
+   predictors, treated as hypotheses and checked against the leakage taxonomy.
+7. Uncertainty and robustness. Out-of-time validation (train pre-COVID, test 2020-2021), sensitivity
+   analysis, and a drift or degradation discussion, beyond the bootstrap CIs already in place.
+8. Transparency artifacts. A Model Card (Google template) and a Datasheet (Gebru et al.) documenting
+   intended and out-of-scope use, stratified evaluation, the leakage caveat, the modest ceiling, that
+   timing-conditional variables are unavailable prospectively, and a re-validation schedule.
+9. Deployment and storytelling. A Streamlit educational demo with the hard guardrails (no race-specific
+   thresholds exposed, race never a modifiable what-if input, prominent not-a-clinical-tool disclaimer),
+   a poster, and a demo script.
+10. External context (aggregate only). CDC WONDER state-level rates and racial gaps (the only
+    legitimate by-state route given no geography in the microdata), and NHANES as a non-linkable
+    external sanity check on the disparity patterns, using survey weights.
+11. Optional multiclass severity target. Extreme (<28), very (28-31), moderate/late (32-36), term (37+),
+    only after the binary pipeline is solid, with timing-conditional features excluded from the
+    extreme/very models.
+12. Disposition of the earlier sample-era notebooks (00-10). These were computed on the superseded
+    ~2M-row spread sample and are not part of the canonical full-data track; a decision on archiving or
+    marking them stale is pending sign-off.
