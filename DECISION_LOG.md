@@ -128,6 +128,36 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
   adds little. FT-Transformer/TabNet stay deferred (wall-clock cost, expected non-winner). See
   reports/phase56_benchmark.md for the exact held-out table.
 
+## Full-data rebuild of Phases 2-4 (2026-07-05)
+
+- [2026-07-05] D37 DONE: Phases 2-4 rebuilt on the COMPLETE 2018-2024 public-use files (24,941,021
+  singletons), superseding the earlier spread SAMPLE for these phases. Added a tested full-population
+  assembly path (src/equibirth/features/full_dataset.py: load_full_frame, outcome_audit,
+  assemble_modeling) plus splits.stratified_subsample, all TDD (tests/test_features_full_dataset.py, 8
+  tests). Design (per SPEC FR5/FR8.1): the OUTCOME/EQUITY audit runs on every row (so AIAN/NHOPI are
+  reliable), while MODEL DEVELOPMENT uses a deterministic stratified 3M working sample (dev_train/val/
+  test + a 1.5M held_out_final for reported metrics and bootstrap CIs). All headline numbers
+  independently recomputed and confirmed by a fresh-context data/stats validator; the sample-era
+  conclusions held (moved by <=~0.02 AUC). Source: scripts/week2_feature_leakage_audit.py, F17-F19.
+- [2026-07-05] D38 DONE: The `src/equibirth/models/` package (evaluate, baselines, boosting) was written
+  to satisfy the pre-existing tracked-but-red tests (test_models_{evaluate,baselines,boosting}.py); on
+  the deploy branch the Phase 3/4 scripts did the modeling inline and the modules were never committed
+  because .gitignore's `models/` artifact rule ALSO matched src/equibirth/models/. Added a negation
+  (`!src/equibirth/models/` + `!src/equibirth/models/**`) so the source package is tracked while the
+  root models/ artifacts dir stays ignored. Full suite now 122 passed, 4 skipped (was red at baseline).
+- [2026-07-05] D39 DONE (correction from full-cycle code review): the maternal-education main effect
+  (`meduc`, a legitimate numeric feature emitted by features.build) was being silently dropped from the
+  model matrix because the run scripts listed `meduc` in NON_FEATURES (it is also carried as a meta
+  column). Removed from NON_FEATURES in week3/week4 scripts. Effect on metrics was negligible (RF 0.650
+  -> 0.651) because the 72 saturated race x education interaction dummies already carried education, but
+  the fix honors the tested build.py contract. Source: code-reviewer MEDIUM finding.
+- [2026-07-05] D40 DONE (performance, laptop-scale): heavy full-data training must run in the FOREGROUND
+  (background python jobs get their child killed in this environment) and be memory-bounded: float32
+  matrix, `del df` after numpy extraction, RandomForest n_jobs=4 (not -1) with bounded depth/leaf, train
+  capped at 500K stratified rows (past the modest ceiling), and bootstrap/permutation CIs on a fixed
+  250-300K held-out subsample (each AUC-PR resample on 1.5M rows is ~0.25s; the CI converges far sooner).
+  Point metrics still use the full 1.5M held-out. Peak RSS stays ~4-6 GB, under the SPEC 8 GB budget.
+
 ## Phase 1 data acquisition
 
 - [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single

@@ -228,6 +228,52 @@ later comparison only with a "post-hoc (date)" label.
   AUC-ROC 0.657) remains the reference primary model. Source: scripts/phase56_benchmark.py;
   reports/phase56_benchmark.md.
 
+## Full-data rebuild (COMPLETE 2018-2024 public-use files; supersedes the sample-era figures above)
+
+Findings F1-F16 were computed on the earlier spread SAMPLE (2019-2024). F17-F19 rebuild Phases 2-4 on
+the COMPLETE 2018-2024 files (24,941,021 singletons; the outcome/equity audit uses every row, model
+development uses a stratified 3M working sample with a 1.5M untouched held-out partition). The
+sample-era conclusions HELD: the numbers moved by at most a couple of AUC points and every headline
+was independently recomputed and confirmed. Where they differ, the full-data figures are canonical.
+
+- [2026-07-05] F17 (Week 2 / Phase 2, full data, outcome + leakage audit): on all 24,920,407 singleton
+  births with a valid target, the overall preterm rate is 8.57% (below the 10.4% all-births headline
+  exactly as expected once ~60%-preterm multiples are excluded). Per-race rates: NH White 7.54%, NH
+  Asian 7.58%, Hispanic 8.64%, NH Multiracial 8.95%, NH AIAN 10.68%, NH NHOPI 10.80%, NH Black 12.28%.
+  The NH Black minus NH White gap is 4.74 percentage points, computed on the full census (so even NH
+  NHOPI n=67,182 and NH AIAN n=179,698 are reliable here). LEAKAGE (FR6.1): a classifier on the 50
+  excluded post-delivery variables alone reaches AUC 0.917 on a 300-400K stratified sample, far above
+  the 0.55 gate, so those variables are barred; the leakage-safe primary matrix is 103 pre-delivery
+  features and passes the FR6.2 composite guard and FR6.3 univariate gate (first-trimester care 0.545,
+  WIC 0.511). This confirms sample-era F2/F3/F4 on the complete data. Source:
+  scripts/week2_feature_leakage_audit.py; reports/week2_phase2_audit.{md,json}.
+
+- [2026-07-05] F18 (Week 3 / Phase 3, full data, calibrated baselines, held-out 1,498,760 singleton
+  births): the modest ceiling holds at full scale. Random forest is best at AUC-ROC 0.651 (AUC-PR 0.166
+  [0.163, 0.170]); logistic regression (the calibration reference) 0.634 (0.159); decision tree 0.626
+  (0.150), all with balanced class weights and isotonic recalibration. CALIBRATION: raw ECE ~0.39 falls
+  to ~0.001 after recalibration (quantile-bin ECE ~0.001), and holds within every large race group (ECE
+  below ~0.005). QUALIFICATION (kept from D31): 82% of predictions sit within +/-5pp of the 8.6% base
+  rate, so low ECE means aggregate calibration, NOT reliable individual risk stratification.
+  Discrimination is modestly lower for Hispanic (0.605) and NH Asian (0.599) than NH White (0.631),
+  carried as a hypothesis into the fairness audit. This confirms sample-era F7/F9 on the complete data.
+  Source: scripts/week3_baselines.py; reports/week3_baseline_metrics.{md,json}.
+
+- [2026-07-05] F19 (Week 4 / Phase 4, full data, boosting + first fairness audit, held-out 1,498,760):
+  tuned gradient boosting (Optuna, 30 trials each) barely moves the ceiling: LightGBM and XGBoost both
+  reach held-out AUC-ROC 0.657 (AUC-PR 0.174, ECE <=0.0006), about +0.6 AUC points over the random
+  forest, confirming Correction 4 (trees lead on tabular data but cannot manufacture absent signal).
+  FAIRNESS (best booster, screening threshold 0.078 set on dev_val for ~60% sensitivity; held-out sens
+  0.60, spec 0.62; fairness computed on a 300K held-out subsample; equal-opportunity = TPR gap vs NH
+  White, BH-corrected): the result is the OPPOSITE of the naive worry. Equal-opportunity differences are
+  POSITIVE for higher-risk groups (NH Black +0.393, NH AIAN +0.233, NH NHOPI +0.184, Hispanic +0.087,
+  NH Multiracial +0.091; all BH p <= 0.006), with NH Asian slightly negative (-0.022, ns). At a single
+  threshold the model has HIGHER sensitivity for higher-baseline-risk groups, so it does not miss more
+  real preterm cases for Black mothers; the cost appears as DISPARATE IMPACT (NH Black flagged 2.74x as
+  often as NH White), reflecting the genuinely higher prevalence. Framed as a value-judgment tradeoff
+  (disparate impact vs disparate treatment), examined not resolved. This reproduces sample-era F10 on
+  the complete data. Source: scripts/week4_boosting_fairness.py; reports/week4_boosting_fairness.{md,json}.
+
 ## Open questions raised during work
 
 - [2026-06-18] PRELIMINARY (not yet a finding; figures from the conservative leakage-free model, F7):
