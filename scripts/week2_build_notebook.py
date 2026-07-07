@@ -84,9 +84,11 @@ INTERIM = Path("..") / "data" / "interim"
 YEARS = [2018, 2019, 2020, 2021, 2022, 2023, 2024]
 
 def load_years(years):
+    # Concatenate LAZILY and collect once, so Polars never holds seven materialized frames plus a
+    # concatenated copy at the same time (that doubled peak memory risked the kernel on this machine).
     frames = [pl.scan_parquet(INTERIM / f"natality{y}_clean.parquet").with_columns(pl.lit(y).alias("birth_year"))
               for y in years]
-    return pl.concat([f.collect() for f in frames], how="diagonal_relaxed")
+    return pl.concat(frames, how="diagonal_relaxed").collect()
 """
 
 SETUP_PALETTE = """\
@@ -136,13 +138,15 @@ def build() -> list:
         ("timing", "The one column that decides everything: timing"),
         ("leak", "The leakage trap, measured"),
         ("matrix", "Building the leakage-safe feature matrix"),
+        ("why", "Why these features, one by one"),
         ("guards", "The guards that keep it honest"),
         ("equity", "The equity audit on the complete population"),
         ("plan", "The plan from here"),
     ]
     cells = [
         md(f"# Week 2: {TITLE}\n\n"
-           "<sub>[Previous: Exploratory Data Analysis and Visualization](week1_03_eda_and_visualization.ipynb)</sub>\n\n"
+           "<sub>[Previous: Exploratory Data Analysis and Visualization](week1_03_eda_and_visualization.ipynb)</sub>  \n"
+           "<sub>The tested code these notebooks import is documented in [the project code reference](week1_00_project_code_reference.ipynb).</sub>\n\n"
            "Week 1 ended with a warning to myself: the legitimate pre-delivery signals in this data are "
            "individually weak, so when we start modeling the temptation to reach for a field that "
            "*looks* predictive will be strong. This week is about building the feature set the right "
@@ -341,6 +345,104 @@ def build() -> list:
            "class feature on the full data rather than a sample. The reading is strictly associational: "
            "these are pre-pregnancy conditions correlated with the outcome, not a causal or clinical "
            "claim, and the small-count high-flag cells carry wide uncertainty."),
+        # ---- why ----
+        md(anchor("why", "Why these features, one by one") + "\n\n"
+           "The feature matrix above is not a default dump of every column in the file. It is a set of "
+           "deliberate decisions, and each one has a reason rooted in two questions: is the field known "
+           "*before* delivery (timing), and what is the mechanism that links it to the outcome? So here is "
+           "each decision laid out. To keep the table honest I build it live from the pipeline's own "
+           "`components` map (which records the raw source column behind every emitted feature) and from "
+           "the schema's leakage classification, so the table cannot drift away from the code that "
+           "actually runs. The roughly 100 columns are grouped into feature *families* (the one-hot race "
+           "columns are one family, the race-by-education interaction is another, and so on) so the story "
+           "is readable rather than 100 near-identical rows."),
+        code(
+            "# Built LIVE from `components` (feature -> raw source columns) and `schema`, so it cannot drift.\n"
+            "# Classify each emitted feature into a family, then print one row per family with its source,\n"
+            "# an IN verdict, how many columns it expands to, and the reason it is kept.\n"
+            "def _family(feat, src):\n"
+            "    if feat.startswith('mother_race_ethnicity_'): return 'one-hot race / ethnicity'\n"
+            "    if feat.startswith('race_education'):          return 'race x education interaction'\n"
+            "    if feat.startswith('pay_'):                    return 'one-hot payment source'\n"
+            "    if feat in ('medical_risk_count',):            return 'engineered medical-risk count'\n"
+            "    if feat in ('age_bracket',):                   return 'engineered age bracket'\n"
+            "    if feat in ('married',):                       return 'marital status'\n"
+            "    if feat in ('wic', 'first_trimester_care'):    return 'timing-conditional (gated)'\n"
+            "    if feat in ('rf_pdiab','rf_phype','rf_ppterm','rf_cesar'): return 'medical-history Y/N flags'\n"
+            "    return 'numeric demographics'\n"
+            "REASON = {\n"
+            "    'numeric demographics': 'Fixed before or early in pregnancy; kept as continuous numerics.',\n"
+            "    'marital status': 'Pre-delivery social field; binary married flag from dmar.',\n"
+            "    'medical-history Y/N flags': 'Pre-pregnancy conditions, known before conception.',\n"
+            "    'engineered medical-risk count': 'Enumerated sum of the four pre-pregnancy flags (no leaky member).',\n"
+            "    'engineered age bracket': 'Age-preterm risk is U-shaped, so a bracket sits alongside raw age.',\n"
+            "    'timing-conditional (gated)': 'Known during pregnancy but weak alone; kept only past a univariate gate.',\n"
+            "    'one-hot race / ethnicity': 'Marker of exposure to racism / structural barriers, not biology.',\n"
+            "    'one-hot payment source': 'Pre-delivery insurance/payment; nominal, so one-hot.',\n"
+            "    'race x education interaction': 'The disparity is not explained by education alone.',\n"
+            "}\n"
+            "from collections import OrderedDict\n"
+            "fam_cols, fam_src = OrderedDict(), OrderedDict()\n"
+            "for feat in sorted(components):\n"
+            "    fam = _family(feat, components[feat])\n"
+            "    fam_cols.setdefault(fam, []).append(feat)\n"
+            "    # union of the distinct raw source columns behind the whole family (not just one member)\n"
+            "    for raw in components[feat]:\n"
+            "        fam_src.setdefault(fam, [])\n"
+            "        if raw not in fam_src[fam]:\n"
+            "            fam_src[fam].append(raw)\n"
+            "print('KEPT (IN) - each family, its raw source column(s), column count, and reason:')\n"
+            "print(f\"  {'family':<32} {'raw source(s)':<28} {'cols':>4}  reason\")\n"
+            "for fam, cols in fam_cols.items():\n"
+            "    src = ' + '.join(fam_src[fam])\n"
+            "    if len(src) > 26: src = src[:25] + '~'  # keep the row readable; full list is in components\n"
+            "    print(f'  {fam:<32} {src:<28} {len(cols):>4}  {REASON[fam]}')\n"
+            "print(f'\\nTotal: {sum(len(c) for c in fam_cols.values())} feature columns across {len(fam_cols)} families.')"),
+        code(
+            "# The notable EXCLUSIONS, pulled LIVE from the real schema sets (not a hand-typed list).\n"
+            "leak_examples = [c for c in ('dbwt','previs','apgar5','ab_nicu','ld_ster')\n"
+            "                 if c in schema.LEAKAGE_DETECTOR_VARS]\n"
+            "groups = [\n"
+            "    ('post-delivery leakage (LEAKAGE_DETECTOR_VARS)', leak_examples,\n"
+            "     'Recorded at or after birth (or given because preterm was anticipated); cannot exist at prediction time.'),\n"
+            "    ('LMP gestation (STRUCTURAL)', [schema.LMP_GESTATION],\n"
+            "     'The LMP gestation measure would encode the very target we predict.'),\n"
+            "    ('plurality (STRUCTURAL)', ['dplural'] if 'dplural' in schema.STRUCTURAL_EXCLUSION_VARS else [],\n"
+            "     'Analysis is singleton-only, so plurality is fixed by design.'),\n"
+            "    ('iatrogenic / reverse-causal (IATROGENIC_ENTANGLED_VARS)', sorted(schema.IATROGENIC_ENTANGLED_VARS),\n"
+            "     'Diagnosed mid-pregnancy and can cause a preterm delivery via induction (D26).'),\n"
+            "]\n"
+            "print('EXCLUDED (OUT) - each group, its raw columns, and why (all read from schema):')\n"
+            "for label, cols, reason in groups:\n"
+            "    print(f'  {label}')\n"
+            "    print(f'    columns: {\", \".join(cols) if cols else \"(none present)\"}')\n"
+            "    print(f'    reason : {reason}')\n"
+            "print(f'\\nThe target itself is the OBSTETRIC estimate {schema.OBSTETRIC_GESTATION!r}; it defines the label \\n'\n"
+            "      f'and is never a feature. Its LMP-based sibling {schema.LMP_GESTATION!r} is barred outright.')"),
+        md("A few of these calls are worth walking through, because they are the non-obvious ones:\n\n"
+           "- **Maternal age is kept twice, as a raw numeric AND as a bracket.** The age-preterm "
+           "relationship is U-shaped: risk is elevated at both the youngest and the oldest ends, which a "
+           "single linear term cannot capture. So a bracketed version (breaks at "
+           "`schema.AGE_BRACKET_BREAKS`, i.e. 20, 25, 30, 35, 40) sits alongside the raw value, letting a "
+           "linear model see the curve and a tree split it cleanly.\n"
+           "- **The target is the obstetric estimate `oegest_comb`, but the LMP-based `combgest` is "
+           "barred.** Two gestation measures exist in the file. Using the LMP measure as a feature would "
+           "encode the very thing we are trying to predict (textbook target leakage), so only the "
+           "obstetric estimate defines the label, and neither measure is ever a feature.\n"
+           "- **Gestational diabetes (`rf_gdiab`) is excluded from the medical-risk composite** even "
+           "though it is a real clinical risk factor. It is diagnosed mid-pregnancy and can *cause* a "
+           "preterm delivery through induction (iatrogenic, reverse-causal), so it is not a fair "
+           "pre-pregnancy predictor. The same logic bars gestational hypertension (`rf_ghype`) and "
+           "eclampsia (`rf_ehype`). This is DECISION_LOG D26.\n"
+           "- **Race is kept as an interaction with education, not just two separate main effects.** Week "
+           "1 showed the disparity is not explained by education alone, so an interaction term lets that "
+           "structure be represented rather than assumed away. To be explicit: race here is a marker of "
+           "exposure to racism and structural barriers, NOT a biological cause, and none of this is a "
+           "clinical tool."),
+        md("The exact code that builds these features is documented in "
+           "[the project code reference](week1_00_project_code_reference.ipynb). The empirical evidence "
+           "for how much each feature actually contributes, plus correlation, mutual information, PCA, and "
+           "clustering, is in [the feature experiments](week2_02_feature_experiments.ipynb)."),
         # ---- guards ----
         md(anchor("guards", "The guards that keep it honest") + "\n\n"
            "Discipline that lives only in my head is not discipline. So the leakage rules are enforced "
