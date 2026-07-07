@@ -92,6 +92,8 @@ def build():
     cells = [
         md("# Week 4: Gradient Boosting and the First Fairness Audit\n\n"
            "<sub>[Previous: Calibration-First Baseline Models](week3_01_calibrated_baselines.ipynb)</sub>\n\n"
+           "<sub>New here? The tested code these notebooks import is documented in "
+           "[the project code reference](week1_00_project_code_reference.ipynb).</sub>\n\n"
            "Week 3 set an honest floor around AUC-ROC 0.65 with calibrated baselines. This week does two "
            "things. First, it asks whether the strongest tabular models, gradient-boosted trees tuned "
            "properly, can push past that floor (spoiler: barely, which is itself the finding). Second, and "

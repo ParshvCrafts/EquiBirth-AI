@@ -158,8 +158,12 @@ def code(text: str) -> nbf.NotebookNode:
     return nbf.v4.new_code_cell(text)
 
 
+CODE_REF = ("<sub>New here? The tested code these notebooks import is documented in "
+            "[the project code reference](week1_00_project_code_reference.ipynb).</sub>")
+
+
 def title_block(num: str, title: str, lead: str) -> nbf.NotebookNode:
-    return md(f"# Week 1, Part {num}: {title}\n\n{prevnext(num)}\n\n{lead}")
+    return md(f"# Week 1, Part {num}: {title}\n\n{prevnext(num)}\n\n{CODE_REF}\n\n{lead}")
 
 
 def setup_cells() -> list:

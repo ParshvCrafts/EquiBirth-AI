@@ -92,6 +92,8 @@ def build():
     cells = [
         md("# Week 3: Calibration-First Baseline Models\n\n"
            "<sub>[Previous: Feature Engineering and the Leakage Audit](week2_01_features_and_leakage.ipynb)</sub>\n\n"
+           "<sub>New here? The tested code these notebooks import is documented in "
+           "[the project code reference](week1_00_project_code_reference.ipynb).</sub>\n\n"
            "Week 2 gave us a leakage-safe feature matrix and a warning: the legitimate signals are weak, "
            "so we should expect a modest model. This week we train the first models and find out exactly "
            "how modest. The discipline of the week is to judge them the right way. With a rare outcome, "
