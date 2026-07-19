@@ -1,4 +1,6 @@
-"""Phase 5/6 benchmark: CatBoost, the tree field, and a stacked ensemble (closes DECISION_LOG D34).
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Phase 5/6 benchmark: CatBoost, the tree field, and a stacked ensemble (closes DECISION_LOG D34).
 
 Honest benchmark, not a leaderboard chase. Correction 4 predicts gradient-boosted trees lead on this
 tabular data and that a stacked ensemble adds little once the ceiling (~0.66 AUC-ROC) is reached. Each

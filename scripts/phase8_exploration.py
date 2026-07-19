@@ -1,4 +1,6 @@
-"""Phase 8 genuine exploration: temporal/COVID, intersectional equity, unsupervised structure,
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Phase 8 genuine exploration: temporal/COVID, intersectional equity, unsupervised structure,
 and a ceiling-probe ablation. Scripts-first: every number here feeds the notebooks and dashboard.
 
 Run: PYTHONPATH=src ./.venv/Scripts/python.exe scripts/phase8_exploration.py

@@ -1,4 +1,6 @@
-"""Assemble the full 2019-2024 modeling dataset and confirm the performance ceiling.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Assemble the full 2019-2024 modeling dataset and confirm the performance ceiling.
 
 Builds the combined feature matrix, assigns stratified splits, saves the processed Parquet, then
 trains on dev_train and reports honest metrics on the untouched held_out_final partition, overall and

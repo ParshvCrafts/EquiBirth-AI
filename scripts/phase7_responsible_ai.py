@@ -1,4 +1,6 @@
-"""Phase 7: responsible-AI layer - SHAP, mitigation, decomposition, Model Card, Datasheet.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Phase 7: responsible-AI layer - SHAP, mitigation, decomposition, Model Card, Datasheet.
 
 Fits the gradient-boosted model, then:
 1. SHAP global and race-stratified feature importance.

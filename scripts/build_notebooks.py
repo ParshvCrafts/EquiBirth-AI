@@ -1,4 +1,6 @@
-"""Compile the EquiBirth storytelling notebooks (00-10) from the REAL processed dataset.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Compile the EquiBirth storytelling notebooks (00-10) from the REAL processed dataset.
 
 These read like a working data scientist's lab notebook, not a slide deck. Each notebook is
 self-contained (it loads the data and shows a fresh df.sample() of real rows), computes every number

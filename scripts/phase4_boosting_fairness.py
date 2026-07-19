@@ -1,4 +1,6 @@
-"""Phase 4: gradient boosting with Optuna, plus the start of the formal fairness audit.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Phase 4: gradient boosting with Optuna, plus the start of the formal fairness audit.
 
 Tunes XGBoost and LightGBM on dev_val (AUC-PR), isotonic-calibrates on dev_test, and reports held-out
 metrics. Selects the better booster by dev_test AUC-PR (never the held-out set), sets a screening

@@ -1,4 +1,6 @@
-"""Precompute the dashboard's data bundle so the Streamlit app loads verified JSON (and runs on a
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Precompute the dashboard's data bundle so the Streamlit app loads verified JSON (and runs on a
 clone where the gitignored parquet is absent). All descriptive numbers are regenerated here from the
 modeling parquet; model-performance scalars are carried from the committed phase reports with their
 source noted. No raw rows are shipped, only aggregates.

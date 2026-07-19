@@ -1,4 +1,6 @@
-"""Honest performance-ceiling check on the clean primary feature matrix.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Honest performance-ceiling check on the clean primary feature matrix.
 
 Demonstrates the project's central, honest finding: a model built from legitimate pre-delivery
 birth-certificate features predicts preterm birth only modestly (AUC about 0.67, matching the

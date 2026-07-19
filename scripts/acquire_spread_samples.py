@@ -1,4 +1,6 @@
-"""Acquire representative spread samples for every natality year (2019-2024).
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Acquire representative spread samples for every natality year (2019-2024).
 
 Each full-year CSV is ~2.2 GB and the link throttles, so a full pull times out. A spread sample
 (chunks at evenly spaced byte offsets) is representative (FINDINGS F2). This builds one per year,

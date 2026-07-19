@@ -1,4 +1,6 @@
-"""Phase 1 smoke run on the real 2023 development sample.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Phase 1 smoke run on the real 2023 development sample.
 
 Loads the sample, records a manifest entry, emits a few captioned EDA plots, and prints real
 preterm rates by race/ethnicity and SES proxy. The sample is a head slice of the NBER CSV and is

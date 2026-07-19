@@ -1,4 +1,6 @@
-"""Phase 1 national EDA on the full 2024 natality file.
+"""SUPERSEDED (sample-era): computed on the superseded ~2M-row spread sample; not canonical. The canonical full-data pipeline lives in scripts/week*_*.py.
+
+Phase 1 national EDA on the full 2024 natality file.
 
 Converts the full-year CSV to a slim Parquet, validates the national preterm rate against the FR4.1
 sanity band, runs the singleton-bias diagnostic (D17), demonstrates the leakage detector, and emits
