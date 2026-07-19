@@ -68,3 +68,86 @@ def reweight_sample_weights(y: np.ndarray, groups: np.ndarray) -> np.ndarray:
             if c:
                 w[cell] = n / (len(np.unique(labels)) * 2 * c)
     return w / w.mean()
+
+
+def expgrad_predictions(X_fit: np.ndarray, y_fit: np.ndarray, g_fit: np.ndarray,
+                        X_score: np.ndarray, g_score: np.ndarray, *,
+                        constraint: str = "equalized_odds", seed: int = 42,
+                        max_iter: int = 30):
+    """In-processing mitigation via Fairlearn ExponentiatedGradient reductions.
+
+    Fits a logistic base learner under a fairness constraint ("equalized_odds" or
+    "true_positive_rate_parity" for equal opportunity). Returns ``(baseline_pred, mitigated_pred)``
+    hard 0/1 predictions on the score partition, so callers can price the tradeoff. The reduction
+    yields a randomized classifier; we report its realized decisions (seeded, reproducible).
+    Logistic base learner keeps the reduction convex and fast; the point is the constraint's
+    cost, not squeezing the last AUC point.
+    """
+    from fairlearn.reductions import (EqualizedOdds, ExponentiatedGradient,
+                                      TruePositiveRateParity)
+    from sklearn.base import BaseEstimator, ClassifierMixin
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    def _logit_pipeline():
+        return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
+                             LogisticRegression(max_iter=2000, random_state=seed))
+
+    class _WeightedLogit(BaseEstimator, ClassifierMixin):
+        """Impute+scale+logistic pipeline that forwards ``sample_weight`` to the logistic step.
+
+        ExponentiatedGradient reweights the training data and calls ``fit(X, y, sample_weight=w)``;
+        a bare sklearn Pipeline rejects that keyword, so this wrapper routes it explicitly.
+        """
+        def fit(self, X, y, sample_weight=None):
+            self.pipe_ = _logit_pipeline()
+            self.pipe_.fit(X, y, logisticregression__sample_weight=sample_weight)
+            self.classes_ = self.pipe_.classes_
+            return self
+
+        def predict(self, X):
+            return self.pipe_.predict(X)
+
+    cons = {"equalized_odds": EqualizedOdds,
+            "true_positive_rate_parity": TruePositiveRateParity}[constraint]()
+    base = _logit_pipeline()
+    base.fit(X_fit, y_fit)
+    baseline_pred = base.predict(X_score)
+
+    mitigator = ExponentiatedGradient(_WeightedLogit(), constraints=cons, max_iter=max_iter)
+    np.random.seed(seed)  # ExponentiatedGradient randomizes over predictors via np.random
+    mitigator.fit(X_fit, y_fit, sensitive_features=np.asarray(g_fit, dtype=object))
+    mitigated_pred = np.asarray(mitigator.predict(X_score)).astype(int)
+    return baseline_pred.astype(int), mitigated_pred
+
+
+def threshold_optimizer_predictions(y_fit: np.ndarray, p_fit: np.ndarray, g_fit: np.ndarray,
+                                    p_score: np.ndarray, g_score: np.ndarray, *,
+                                    constraint: str = "true_positive_rate_parity",
+                                    seed: int = 42) -> np.ndarray:
+    """Post-processing mitigation via Fairlearn ThresholdOptimizer on precomputed scores.
+
+    Learns group-specific thresholds on the fit partition and applies them to the score
+    partition. This IS disparate treatment (different rules by group); it is reported as an
+    analytical option and never exposed in any deployed artifact.
+    """
+    from fairlearn.postprocessing import ThresholdOptimizer
+    from sklearn.base import BaseEstimator, ClassifierMixin
+
+    class _Precomputed(BaseEstimator, ClassifierMixin):
+        """Identity estimator: 'features' are the precomputed probability column."""
+        def fit(self, X, y):
+            self.classes_ = np.array([0, 1]); return self
+        def predict_proba(self, X):
+            p = np.asarray(X).ravel()
+            return np.column_stack([1 - p, p])
+
+    opt = ThresholdOptimizer(estimator=_Precomputed().fit(p_fit.reshape(-1, 1), y_fit),
+                             constraints=constraint, objective="balanced_accuracy_score",
+                             prefit=True, predict_method="predict_proba")
+    opt.fit(p_fit.reshape(-1, 1), y_fit, sensitive_features=np.asarray(g_fit, dtype=object))
+    return np.asarray(opt.predict(p_score.reshape(-1, 1),
+                                  sensitive_features=np.asarray(g_score, dtype=object),
+                                  random_state=seed)).astype(int)
