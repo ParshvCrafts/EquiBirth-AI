@@ -1,55 +1,187 @@
-# Model Card: EquiBirth AI preterm-birth risk model
+# Model Card: EquiBirth-AI Preterm-Birth Risk Model
 
-## Model details
-Gradient-boosted decision trees (XGBoost) with balanced class weights and isotonic recalibration. Trained on U.S. natality public-use records (2019-2024), singleton births, using only pre-delivery features. This is a research and educational artifact, NOT a clinical decision tool.
+> **This is NOT a clinical tool.** It must not be used for individual risk scoring,
+> care rationing, or any prospective clinical decision. It is an educational research
+> artifact for population-level equity diagnosis.
 
-## Intended use
-Population-level equity diagnosis and methodology demonstration: quantifying how modestly preterm birth can be predicted from birth-certificate data, and auditing performance and calibration across race/ethnicity and SES proxies.
+*Structure follows Mitchell et al. (2019), "Model Cards for Model Reporting"*
+*Reference: https://arxiv.org/abs/1810.03993*
 
-## Out-of-scope uses
-Individual clinical risk scoring; rationing, denying, or prioritizing care; any use that treats race as a biological cause. Race is a marker of exposure to racism and structural barriers, not a biological variable.
+---
 
-## Quantitative performance (held-out, XGBoost calibrated)
-AUC-PR 0.180, AUC-ROC 0.656. Discrimination is modest and consistent with the published ceiling for birth-certificate prediction (AUC about 0.62-0.70; see Mercer et al. 1996, and the review in Goldenberg et al., Lancet 2008; recent administrative-data studies report similar values).
+## 1. Model Details
 
-## Calibration (reported honestly, not oversold)
-Uniform-bin ECE 0.0009; quantile-bin ECE 0.0011; MCE 0.063 (min 30 rows/bin). The model does not systematically over- or under-predict in the dense low-risk region, but its risk scores have a narrow spread: about 85% of predictions fall within plus or minus 5 percentage points of the 8.9% base rate. So the low ECE means the scores are well-calibrated in aggregate, NOT that the model provides reliable individual risk stratification. Calibration holds across large race groups (Phase 3).
+| Field | Value |
+|-------|-------|
+| Architecture | Gradient-boosted decision trees (XGBoost) with isotonic recalibration |
+| Selected on | dev_test AUC-PR (0.1738) |
+| Training data | ~3M singleton live births 2018-2024 (U.S. NCHS natality public-use files) |
+| Training cap | 500,000 rows (stratified subsample of dev_train) |
+| Feature count | 103 pre-delivery features |
+| Hyperparameters | learning_rate=0.0203, n_estimators=600, max_depth=5, subsample=0.7945, colsample_bytree=0.9991, reg_lambda=1.5882, min_child_weight=4.8153 |
+| Calibration | Isotonic regression on held-out calibration partition |
+| Seed | 42 |
 
-## Top global predictors (mean |SHAP|)
-priorlive, medical_risk_count, bmi, mager, rf_ppterm, married, mother_race_ethnicity_NH Black, pay_1, race_education_NH White_edu6, mother_race_ethnicity_NH White.
-Partial dependence plots for the top features are in reports/figures/phase7 (associational, not causal).
+---
 
-## Race-stratified predictors (top features by group)
-- NH White: priorlive, medical_risk_count, bmi, mager, rf_ppterm, married, race_education_NH White_edu6, pay_1.
-- NH Black: mother_race_ethnicity_NH Black, priorlive, medical_risk_count, mager, rf_ppterm, married, bmi, wic.
-- Hispanic: priorlive, medical_risk_count, mager, bmi, rf_ppterm, married, wic, mother_race_ethnicity_NH Black.
+## 2. Intended Use
 
-## Fairness and mitigation
-Equal opportunity (true-positive-rate parity) is satisfied or exceeded for higher-risk groups AT A SINGLE LOW SCREENING THRESHOLD; this is a threshold effect (higher-prevalence groups cross a low threshold more readily) and reverses at higher thresholds, so it is not evidence of equity on its own. The cost is disparate impact (higher-risk groups flagged more often). Post-processing equal-opportunity thresholds change disparate impact as follows (thresholds derived on dev_test, evaluated on held-out):
-- NH White: disparate impact 1.00 -> 1.00 (group threshold 0.073).
-- NH Black: disparate impact 2.69 -> 1.11 (group threshold 0.109).
-- Hispanic: disparate impact 1.28 -> 1.15 (group threshold 0.074).
-- NH AIAN: disparate impact 1.96 -> 1.20 (group threshold 0.097).
-- NH Asian: disparate impact 1.01 -> 1.11 (group threshold 0.070).
-- NH NHOPI: disparate impact 1.72 -> 1.05 (group threshold 0.097).
-- NH Multiracial: disparate impact 1.37 -> 0.97 (group threshold 0.087).
+- Population-level equity diagnosis: quantifying how preterm birth risk distributes across
+  race/ethnicity groups and socioeconomic proxies on U.S. birth certificates.
+- Educational research: demonstrating responsible-AI methodology (fairness auditing,
+  explainability, robustness) on a real public-health dataset.
+- Screening tool evaluation: benchmarking the predictive ceiling of administrative
+  birth-certificate data for preterm birth.
 
-Group-specific thresholds equalize opportunity but constitute disparate treatment (different decision rules by race), in legal and ethical tension with disparate-impact goals. We present the tradeoff and do not assert one mitigation is correct.
+---
 
-## Decomposition of the Black-White gap (g-computation)
-Raw singleton preterm-rate gap (Black minus White): 5.1 percentage points. PRIMARY decomposition, adjusting only for demographic and SES/access covariates (age, education, payment source, WIC, BMI, marital status, tobacco) and EXCLUDING clinical history: 3.4 points remain, so about 33% is associated with measured SES/demographic factors and about 67% is unexplained. A SENSITIVITY that also adjusts for clinical history (prior preterm, the medical-risk composite) raises the explained share to about 44%, but those variables are mediators or colliders of the race-to-preterm path, so that figure over-adjusts and should not be read causally. CAVEAT: the adjusting covariates are themselves products of structural racism, so even the primary explained share is an overstatement and the unexplained residual is a LOWER bound on the structural contribution. This is association, not proof of mechanism. Policy reading: targeting only the measured SES/access factors would close at most a third to a half of the gap; the majority points to structural drivers not captured on the birth certificate.
+## 3. Out-of-Scope Uses
 
-## Supporting evidence (Phase 8 exploration, FINDINGS F12-F16)
-- Intersectional confirmation of the decomposition: the Black-White singleton preterm gap is flat to widening across all eight education levels (+3.7 pp at under-8th-grade to +4.8 pp at a doctorate). College-educated NH Black mothers (10.66%) exceed HS-or-less NH White mothers (9.30%). Since SES would shrink the gap within education strata and does not, this is independent support that the unexplained residual is structural.
-- Ceiling probe (layered logistic, held-out AUC-ROC): race-only 0.551, +demographics 0.576, +SES proxies 0.590, +clinical history 0.634. Race alone carries almost no individual predictive signal; recorded clinical history carries the most, and even all of it lands at the administrative-data ceiling.
-- Unsupervised structure: KMeans clusters span a 4x range in preterm rate but are organized by clinical and behavioral profiles (prior preterm, BMI, medical-risk count); every high-risk cluster is NH-White-plurality, and weak separation (silhouette ~0.25) shows risk is a continuum, not crisp subpopulations.
-- COVID-era: no meaningful national shift in the singleton preterm rate (every large race group within +/-0.1 pp pre-COVID to COVID), unlike some localized hospital studies, a reminder that scale and selection matter.
-- Model field: CatBoost, a random forest, and a stacked logistic ensemble all cluster at the modest ceiling; gradient-boosted trees lead and the ensemble adds little, so deep learning is deferred as an expected non-winner.
+- **Clinical decisions**: individual risk scoring, care rationing, resource allocation.
+- **Prospective deployment**: timing-conditional variables (e.g., gestational estimate,
+  delivery method flags) are unavailable prospectively; the model cannot be deployed as a
+  real-time screener.
+- **Causal claims**: race is a social construct and a marker of exposure to structural
+  racism, not a biological cause. The model captures associations, not mechanisms.
+- **Profit or surveillance**: commercialization or individual tracking.
 
-## Limitations
-- Target leakage: a model using post-delivery variables reaches AUC about 0.91 but is meaningless; this model excludes them by construction.
-- Modest individual predictability and narrow risk spread: not suitable for individual clinical decisions.
-- Decomposition is associational and sensitive to the covariate set (explained share ranges roughly 30-40% across specifications); reported as a range, not a point claim.
-- Data are representative spread samples of the public-use files, not the full microdata; rates and disparities reproduce published figures.
-- Distribution shift: 2020-2021 are COVID-era; expect degradation out of period and re-validate before any reuse.
+---
 
+## 4. Metrics (Held-Out Evaluation)
+
+| Metric | Value | 95% CI |
+|--------|-------|--------|
+| AUC-PR | 0.1720 | [0.1661, 0.1780] |
+| AUC-ROC | 0.6561 | -- |
+| ECE | 0.0015 | -- |
+| Brier score | 0.0752 | -- |
+
+Discrimination is modest, consistent with the published ceiling for birth-certificate
+prediction (AUC-ROC approximately 0.62-0.70; Mercer et al. 1996, Goldenberg et al.
+Lancet 2008). The model does not provide reliable individual risk stratification.
+
+---
+
+## 5. Stratified Evaluation (Per-Race Held-Out, Week 8)
+
+| Group | N (train) | AUC-PR | AUC-ROC | ECE |
+|-------|-----------|--------|---------|-----|
+| NH White | 100,000 | 0.1579 | 0.6539 | 0.0015 |
+| NH Black | 100,000 | 0.2127 | 0.6364 | 0.0044 |
+| Hispanic | 100,000 | 0.1494 | 0.6200 | 0.0021 |
+| NH Asian | 64,692 | 0.1270 | 0.6069 | 0.0035 |
+| NH Multiracial | 24,756 | 0.1500 | 0.6132 | 0.0103 |
+
+Note: These are group-specific XGBoost models (hypothesis-generating only).
+
+---
+
+## 6. Fairness Audit
+
+### 6a. Equal Opportunity Gaps (Week 4 / Week 6 baseline)
+
+Worst-group EO gap (NH Black vs NH White): 0.3893
+Mean |EO gap| across groups: 0.1391
+
+Per-group EO gaps (positive = higher TPR than NH White):
+
+| Group | EO Gap |
+|-------|--------|
+| Hispanic | 0.0843 |
+| NH AIAN | 0.2504 |
+| NH Asian | -0.0145 |
+| NH Black | 0.3893 |
+| NH Multiracial | 0.0464 |
+| NH NHOPI | 0.0496 |
+
+### 6b. Mitigation Summary (Week 6)
+
+| Method | Worst EO Gap | Mean |EO Gap| | AUC-PR | Notes |
+|--------|-------------|----------------|--------|-------|
+| Baseline (calibrated XGBoost) | 0.3893 | 0.1391 | 0.1723 | Reference |
+| ThresholdOptimizer | 0.1729 | 0.0557 | -- | Disparate treatment (group-specific thresholds) |
+| ExponentiatedGradient | 0.0720 | 0.0178 | -- | Near-zero sensitivity; academic exercise |
+| Reweighting | 0.5103 | 0.1583 | 0.1639 | Performance cost |
+
+Best mitigation for EO parity: ThresholdOptimizer (group-specific thresholds) reduces
+worst-group EO gap from 0.3893 to
+0.1729, but constitutes disparate treatment (different
+decision rules by race). We present the tradeoff; we do not assert one mitigation is correct.
+
+---
+
+## 7. Explainability (Week 7)
+
+### Top 5 global predictors (mean |SHAP|)
+
+| Rank | Feature | Importance |
+|------|---------|------------|
+| 1 | priorlive | 0.1608 |
+| 2 | medical_risk_count | 0.1338 |
+| 3 | mager | 0.1149 |
+| 4 | rf_ppterm | 0.1076 |
+| 5 | bmi | 0.1039 |
+
+### Decomposition of Black-White preterm gap
+
+- Raw gap: 0.0491 (4.9% points)
+- Adjusted gap (full covariate set): 0.0278
+- Explained share (full covariates): 43.3% [40.2%, 47.3%]
+- Explained by SES only: 21.6%
+- Explained by medical history only: 19.2%
+
+The unexplained residual is a LOWER bound on the structural contribution (adjusting
+covariates are themselves products of structural racism).
+
+---
+
+## 8. Robustness and Drift (Week 8)
+
+### Out-of-time validation (trained on 2018-2019 only)
+
+| Era | Years | N | AUC-PR | AUC-ROC | ECE |
+|-----|-------|---|--------|---------|-----|
+| COVID | 2020-2021 | 424,074 | 0.1688 | 0.6527 | 0.0016 |
+| Recent | 2022-2024 | 635,489 | 0.1721 | 0.6545 | 0.0017 |
+
+### Per-year drift (AUC-ROC range)
+
+AUC-ROC ranges from 0.6556 (2018-era) to 0.6693
+(2022), indicating stable discrimination across the full 2018-2024 window.
+
+---
+
+## 9. Limitations
+
+- **Leakage taxonomy**: post-delivery variables (delivery method, APGAR, abnormal
+  conditions) reach AUC approximately 0.91 but are meaningless for prediction; this model
+  excludes them by construction.
+- **Modest ceiling**: approximately 0.66 AUC-ROC, consistent with published literature.
+  The model provides population patterns, not individual risk stratification.
+- **No geography post-2005**: NCHS public-use files suppress state/county identifiers
+  after 2005; spatial disparities cannot be studied at the record level.
+- **Social-construct framing**: race is used as a structural exposure marker, never as
+  a biological cause.
+- **COVID-era sensitivity**: 2020-2021 data included; out-of-time evaluation shows
+  minimal degradation but unmeasured behavioral shifts are possible.
+- **Narrow risk spread**: approximately 83.0% of predictions
+  fall near the 8.6% base rate.
+
+---
+
+## 10. Recommendations
+
+- **Annual re-validation**: re-run the drift table on each new NCHS annual release.
+  The 2018-2024 drift stability (AUC-ROC 0.6556-0.6693)
+  serves as the trigger reference; degradation beyond 0.02 AUC-ROC warrants retraining.
+- **Do not deploy prospectively** without timing-conditional feature exclusion and
+  external validation on a clinical cohort.
+- **Fairness monitoring**: re-audit per-group EO gaps whenever the model or threshold is
+  updated; report both EO and disparate impact.
+- **Cite structural framing**: any publication using these results must cite the
+  social-construct framing of race and the lower-bound interpretation of the unexplained
+  residual.
+
+---
+
+*Generated automatically from tracked weekly JSON reports. See scripts/week9_transparency.py.*
