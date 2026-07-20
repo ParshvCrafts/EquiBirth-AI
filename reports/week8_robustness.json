@@ -18,6 +18,7 @@
       "ece": 0.0016676014119851748
     }
   },
+  "out_of_time_note": "This establishes temporal stability WITHIN the NCHS natality system (same birth-certificate instrument and coding across 2018-2024), not external validity. The model is not validated on any non-NCHS population or clinical cohort, so the small out-of-time drop should not be read as evidence it would transport to a different data source or care setting.",
   "drift": [
     {
       "year": 2018,
@@ -81,6 +82,7 @@
       "train_n": 100000,
       "cal_n": 56550,
       "held_out_n": 50000,
+      "prevalence": 0.08672,
       "auc_pr": 0.14935518718772636,
       "auc_roc": 0.6200486922405467,
       "ece": 0.002067340671010307,
@@ -132,6 +134,7 @@
       "train_n": 64692,
       "cal_n": 13840,
       "held_out_n": 50000,
+      "prevalence": 0.07614,
       "auc_pr": 0.1270182812367362,
       "auc_roc": 0.6069095465092494,
       "ece": 0.003522057867348201,
@@ -183,6 +186,7 @@
       "train_n": 100000,
       "cal_n": 31082,
       "held_out_n": 50000,
+      "prevalence": 0.12386,
       "auc_pr": 0.21273433341120845,
       "auc_roc": 0.6363777408451161,
       "ece": 0.004436428729789334,
@@ -234,6 +238,7 @@
       "train_n": 24756,
       "cal_n": 5355,
       "held_out_n": 35333,
+      "prevalence": 0.08943480598873574,
       "auc_pr": 0.15000337382827614,
       "auc_roc": 0.6132000917114635,
       "ece": 0.010278054418489505,
@@ -285,6 +290,7 @@
       "train_n": 100000,
       "cal_n": 113752,
       "held_out_n": 50000,
+      "prevalence": 0.07642,
       "auc_pr": 0.15785055249531801,
       "auc_roc": 0.653871087042871,
       "ece": 0.0015064501119963817,
@@ -333,6 +339,7 @@
       "hypothesis_only": true
     }
   },
+  "stratified_comparability_note": "AUC-PR is prevalence-dependent and NOT comparable across groups with different preterm prevalence. A group with higher prevalence (e.g. NH Black) can show a higher AUC-PR partly as a mechanical consequence of its base rate, not because the model discriminates better for it. Use AUC-ROC, which is prevalence-robust, for cross-group discrimination comparison; the per-group prevalence is reported alongside each model for this reason.",
   "sensitivity_threshold": [
     {
       "threshold": 0.03919694072657744,
@@ -384,6 +391,7 @@
       "held_out_auc_pr": 0.177643480395202
     }
   ],
+  "sensitivity_cap_note": "The train-cap plateau is an XGBoost property and shows the 500K cap is past the diminishing-returns knee for the boosters; it does NOT license the same claim for the deep nets in Week 5, which are the archetype that keeps improving with data.",
   "caps": {
     "train_cap": 500000,
     "oot_train_cap": 200000,

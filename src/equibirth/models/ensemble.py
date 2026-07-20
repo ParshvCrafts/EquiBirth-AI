@@ -1,13 +1,22 @@
 """Out-of-fold stacked logistic meta-learner over base-model probabilities (roadmap item 2).
 
 Stacking discipline: the meta-learner must never see a base prediction that was produced by a
-model trained on the same row (that is meta-leakage). Here the BASE probabilities arriving are
-already out-of-sample for the rows they score (each base model was fit on dev_train and scored
-on dev_val/dev_test/held_out), so the remaining risk is the META fit itself; we still fit the
-logistic stack with internal K-fold cross-fitting and report the cross-fitted probabilities.
-Logit-transformed inputs (standard for probability stacking) keep the meta-model linear in
-log-odds space. The stack is deliberately simple: with base models this correlated and signal
-this weak, anything fancier overfits.
+model trained on the same row (that is meta-leakage). Each base model is fit on dev_train, so its
+predictions on dev_test and held_out are cleanly out-of-sample. This function additionally fits
+the logistic stack with internal K-fold cross-fitting and reports the cross-fitted probabilities,
+guarding the META fit itself. Logit-transformed inputs (standard for probability stacking) keep
+the meta-model linear in log-odds space. The stack is deliberately simple: with base models this
+correlated and signal this weak, anything fancier overfits.
+
+CAVEAT for the Week-5 usage: the deep nets (TabNet, FT-Transformer) early-stop and isotonic-
+recalibrate on dev_val, so THEIR dev_val columns are in-sample (the boosters' dev_val columns are
+not, since boosters do not touch dev_val). When the stack is fit on dev_val, the internal K-fold
+cannot fully undo that global contamination of the two net columns. In the Week-5 run this is
+benign: the stack's held-out AUC-PR (0.171) came in at or below XGBoost's (0.172), so the
+contaminated columns did not inflate the selected headline, and XGBoost, not the stack, was
+selected. A stricter design would reserve a separate fold for net early-stopping/calibration
+distinct from the stacking partition; we disclose the limitation rather than overstate the
+guarantee.
 """
 
 from __future__ import annotations

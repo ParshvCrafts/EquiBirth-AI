@@ -9,7 +9,7 @@ Screening threshold: 0.0784 (from Week 4, target sensitivity 0.60). Reference gr
 | method | AUC-PR | AUC-ROC | ECE | sensitivity | specificity | worst EO gap | mean |EO gap| |
 |---|---|---|---|---|---|---|---|
 | baseline | 0.1723 | 0.6563 | 0.0007 | 0.607 | 0.606 | 0.389 | 0.139 |
-| reweight | 0.1639 | 0.6390 | 0.0005 | 0.571 | 0.622 | 0.510 | 0.158 |
+| reweight | 0.1656 | 0.6430 | 0.0004 | 0.609 | 0.586 | 0.504 | 0.115 |
 | expgrad | - | - | - | 0.010 | 0.999 | 0.072 | 0.018 |
 | threshopt | - | - | - | 0.502 | 0.701 | 0.173 | 0.056 |
 
@@ -17,23 +17,23 @@ Screening threshold: 0.0784 (from Week 4, target sensitivity 0.60). Reference gr
 
 | group | baseline | reweight | expgrad | threshopt |
 |---|---|---|---|---|
-| Hispanic | +0.084 | -0.030 | +0.001 | +0.015 |
-| NH AIAN | +0.250 | -0.290 | +0.072 | +0.058 |
-| NH Asian | -0.014 | -0.029 | +0.006 | +0.009 |
-| NH Black | +0.389 | +0.020 | +0.019 | -0.007 |
-| NH Multiracial | +0.046 | -0.070 | +0.005 | -0.073 |
-| NH NHOPI | +0.050 | -0.510 | -0.005 | -0.173 |
+| Hispanic | +0.084 | -0.017 | +0.001 | +0.015 |
+| NH AIAN | +0.250 | -0.103 | +0.072 | +0.058 |
+| NH Asian | -0.014 | +0.008 | +0.006 | +0.009 |
+| NH Black | +0.389 | +0.017 | +0.019 | -0.007 |
+| NH Multiracial | +0.046 | -0.039 | +0.005 | -0.073 |
+| NH NHOPI | +0.050 | -0.504 | -0.005 | -0.173 |
 
 ## Per-group demographic parity diff (positive rate difference vs NH White)
 
 | group | baseline | reweight | expgrad | threshopt |
 |---|---|---|---|---|
-| Hispanic | +0.137 | +0.029 | +0.000 | +0.068 |
-| NH AIAN | +0.211 | -0.192 | +0.015 | +0.008 |
-| NH Asian | +0.012 | -0.004 | +0.000 | +0.034 |
-| NH Black | +0.521 | +0.031 | +0.005 | +0.013 |
-| NH Multiracial | +0.120 | -0.019 | +0.002 | -0.035 |
-| NH NHOPI | +0.216 | -0.292 | +0.006 | -0.068 |
+| Hispanic | +0.137 | +0.040 | +0.000 | +0.068 |
+| NH AIAN | +0.211 | -0.109 | +0.015 | +0.008 |
+| NH Asian | +0.012 | +0.039 | +0.000 | +0.034 |
+| NH Black | +0.521 | +0.036 | +0.005 | +0.013 |
+| NH Multiracial | +0.120 | -0.003 | +0.002 | -0.035 |
+| NH NHOPI | +0.216 | -0.233 | +0.006 | -0.068 |
 
 ## Notes
 

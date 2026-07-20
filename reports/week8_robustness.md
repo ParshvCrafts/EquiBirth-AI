@@ -25,13 +25,15 @@ Model trained on pre-COVID births (2018-2019, n=200,000), isotonic-calibrated on
 
 Per-group XGBoost models trained and evaluated on that group's data only.
 
-| group | train_n | held_out_n | AUC-PR | AUC-ROC | ECE |
-|---|---|---|---|---|---|
-| Hispanic | 100,000 | 50,000 | 0.1494 | 0.6200 | 0.0021 |
-| NH Asian | 64,692 | 50,000 | 0.1270 | 0.6069 | 0.0035 |
-| NH Black | 100,000 | 50,000 | 0.2127 | 0.6364 | 0.0044 |
-| NH Multiracial | 24,756 | 35,333 | 0.1500 | 0.6132 | 0.0103 |
-| NH White | 100,000 | 50,000 | 0.1579 | 0.6539 | 0.0015 |
+AUC-PR is prevalence-dependent and NOT comparable across groups with different preterm prevalence: a higher-prevalence group can post a higher AUC-PR mechanically, not because the model serves it better. Use the prevalence-robust AUC-ROC for cross-group comparison. Per-group prevalence is shown for this reason.
+
+| group | prevalence | train_n | held_out_n | AUC-PR | AUC-ROC | ECE |
+|---|---|---|---|---|---|---|
+| Hispanic | 8.7% | 100,000 | 50,000 | 0.1494 | 0.6200 | 0.0021 |
+| NH Asian | 7.6% | 64,692 | 50,000 | 0.1270 | 0.6069 | 0.0035 |
+| NH Black | 12.4% | 100,000 | 50,000 | 0.2127 | 0.6364 | 0.0044 |
+| NH Multiracial | 8.9% | 24,756 | 35,333 | 0.1500 | 0.6132 | 0.0103 |
+| NH White | 7.6% | 100,000 | 50,000 | 0.1579 | 0.6539 | 0.0015 |
 
 ## Threshold sensitivity
 

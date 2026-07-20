@@ -234,6 +234,7 @@ def main() -> None:
             "train_n": int(g_tr.sum()),
             "cal_n": int(g_cal.sum()),
             "held_out_n": int(g_ho.sum()),
+            "prevalence": float(y[g_ho].mean()),
             "auc_pr": ev.auc_pr(y[g_ho], g_proba),
             "auc_roc": ev.auc_roc(y[g_ho], g_proba),
             "ece": ev.ece(y[g_ho], g_proba),
@@ -315,10 +316,28 @@ def main() -> None:
 
     result = {
         "out_of_time": oot_results,
+        "out_of_time_note": ("This establishes temporal stability WITHIN the NCHS natality system "
+                             "(same birth-certificate instrument and coding across 2018-2024), not "
+                             "external validity. The model is not validated on any non-NCHS "
+                             "population or clinical cohort, so the small out-of-time drop should "
+                             "not be read as evidence it would transport to a different data source "
+                             "or care setting."),
         "drift": drift_rows,
         "stratified_models": stratified_results,
+        "stratified_comparability_note": ("AUC-PR is prevalence-dependent and NOT comparable across "
+                                          "groups with different preterm prevalence. A group with "
+                                          "higher prevalence (e.g. NH Black) can show a higher "
+                                          "AUC-PR partly as a mechanical consequence of its base "
+                                          "rate, not because the model discriminates better for it. "
+                                          "Use AUC-ROC, which is prevalence-robust, for cross-group "
+                                          "discrimination comparison; the per-group prevalence is "
+                                          "reported alongside each model for this reason."),
         "sensitivity_threshold": sensitivity_threshold,
         "sensitivity_cap": sensitivity_cap,
+        "sensitivity_cap_note": ("The train-cap plateau is an XGBoost property and shows the 500K "
+                                 "cap is past the diminishing-returns knee for the boosters; it does "
+                                 "NOT license the same claim for the deep nets in Week 5, which are "
+                                 "the archetype that keeps improving with data."),
         "caps": {
             "train_cap": TRAIN_CAP,
             "oot_train_cap": OOT_TRAIN_CAP,
@@ -382,12 +401,17 @@ def main() -> None:
         "",
         "Per-group XGBoost models trained and evaluated on that group's data only.",
         "",
-        "| group | train_n | held_out_n | AUC-PR | AUC-ROC | ECE |",
-        "|---|---|---|---|---|---|",
+        "AUC-PR is prevalence-dependent and NOT comparable across groups with different preterm "
+        "prevalence: a higher-prevalence group can post a higher AUC-PR mechanically, not because "
+        "the model serves it better. Use the prevalence-robust AUC-ROC for cross-group comparison. "
+        "Per-group prevalence is shown for this reason.",
+        "",
+        "| group | prevalence | train_n | held_out_n | AUC-PR | AUC-ROC | ECE |",
+        "|---|---|---|---|---|---|---|",
     ]
     for g, r in sorted(stratified_results.items()):
         lines.append(
-            f"| {g} | {r['train_n']:,} | {r['held_out_n']:,} | "
+            f"| {g} | {r['prevalence']*100:.1f}% | {r['train_n']:,} | {r['held_out_n']:,} | "
             f"{r['auc_pr']:.4f} | {r['auc_roc']:.4f} | {r['ece']:.4f} |"
         )
     lines.append("")

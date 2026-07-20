@@ -5,6 +5,7 @@
       "auc_pr": 0.17228843649373113,
       "auc_roc": 0.6562638543224338,
       "ece": 0.0007020540286228072,
+      "ece_quantile": 0.002590038628317416,
       "sensitivity": 0.6067677946324388,
       "specificity": 0.6061795909438915,
       "threshold": 0.07839388145315487,
@@ -29,30 +30,31 @@
     },
     "reweight": {
       "method": "reweighting (group x outcome cell mass equalized) + xgboost refit",
-      "auc_pr": 0.16391358448061472,
-      "auc_roc": 0.6390129953847535,
-      "ece": 0.000529233653210097,
-      "sensitivity": 0.570828471411902,
-      "specificity": 0.6223777753472602,
+      "auc_pr": 0.16564004115123887,
+      "auc_roc": 0.6430178426507593,
+      "ece": 0.0003802453801780939,
+      "ece_quantile": 0.0015412203864753225,
+      "sensitivity": 0.6093348891481913,
+      "specificity": 0.5863283386197091,
       "threshold": 0.07839388145315487,
       "per_group_eo_gap": {
-        "Hispanic": -0.030072701286889547,
-        "NH AIAN": -0.2895437895437895,
-        "NH Asian": -0.029096435479414207,
-        "NH Black": 0.02033472009111481,
-        "NH Multiracial": -0.07012987012987015,
-        "NH NHOPI": -0.5103415103415103
+        "Hispanic": -0.016870832668922642,
+        "NH AIAN": -0.1025041625041625,
+        "NH Asian": 0.008079579994473618,
+        "NH Black": 0.01744024550358292,
+        "NH Multiracial": -0.03913419913419913,
+        "NH NHOPI": -0.5042135642135641
       },
       "per_group_dp_diff": {
-        "Hispanic": 0.028529756138969742,
-        "NH AIAN": -0.19182753036515304,
-        "NH Asian": -0.004432570879502884,
-        "NH Black": 0.03136259399859154,
-        "NH Multiracial": -0.01908285108096419,
-        "NH NHOPI": -0.29195344895156206
+        "Hispanic": 0.04025587313927337,
+        "NH AIAN": -0.10864976677124627,
+        "NH Asian": 0.038550881172284,
+        "NH Black": 0.03623261125684951,
+        "NH Multiracial": -0.0027152638340184887,
+        "NH NHOPI": -0.23337109448984916
       },
-      "worst_group_eo_gap": 0.5103415103415103,
-      "mean_abs_eo_gap": 0.15825317114543144
+      "worst_group_eo_gap": 0.5042135642135641,
+      "mean_abs_eo_gap": 0.11470709733648415
     },
     "expgrad": {
       "method": "ExponentiatedGradient (TPR parity constraint, logistic base learner)",
@@ -78,7 +80,7 @@
       "mean_abs_eo_gap": 0.017758912172222665,
       "expgrad_baseline_sens": 0.008868144690781798,
       "expgrad_baseline_spec": 0.9989609537350979,
-      "note": "hard 0/1 from logistic base learner; no AUC-PR/ECE (no probabilities)"
+      "note": "Hard 0/1 predictions from a logistic base learner; no AUC-PR/ECE (no calibrated probabilities). IMPORTANT: the near-zero mitigated sensitivity is a setup artifact, NOT a property of the fairness constraint. The UNCONSTRAINED logistic baseline already has sensitivity 0.009 at the classifier's default 0.5 decision cutoff, because at 8.6% prevalence almost no logistic score exceeds 0.5. The XGBoost baseline, by contrast, is scored at a tuned 0.078 threshold (sensitivity 0.607), so the two are compared at incomparable operating points. What ExponentiatedGradient did achieve, near-complete TPR equalization (worst gap 0.072) with a weak convex base learner, is real; the low sensitivity reflects the logistic base learner plus a 0.5 cutoff, not a cost inherent to in-processing fairness constraints."
     },
     "threshopt": {
       "method": "ThresholdOptimizer (group-specific thresholds on baseline scores)",

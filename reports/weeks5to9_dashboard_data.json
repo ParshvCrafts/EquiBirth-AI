@@ -42,9 +42,9 @@
     {
       "key": "reweight",
       "method": "reweighting (group x outcome cell mass equalized) + xgboost refit",
-      "worst_eo_gap": 0.5103415103415103,
-      "mean_abs_eo_gap": 0.15825317114543144,
-      "auc_pr": 0.16391358448061472
+      "worst_eo_gap": 0.5042135642135641,
+      "mean_abs_eo_gap": 0.11470709733648415,
+      "auc_pr": 0.16564004115123887
     },
     {
       "key": "expgrad",

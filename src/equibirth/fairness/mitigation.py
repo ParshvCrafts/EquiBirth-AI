@@ -82,7 +82,12 @@ def expgrad_predictions(X_fit: np.ndarray, y_fit: np.ndarray, g_fit: np.ndarray,
     yields a randomized classifier; we report its realized decisions (seeded, reproducible).
     Logistic base learner keeps the reduction convex and fast; the point is the constraint's
     cost, not squeezing the last AUC point.
+
+    ``g_score`` is accepted for a symmetric fit/score signature but is intentionally unused: the
+    fitted ExponentiatedGradient randomized classifier predicts from features alone and needs no
+    sensitive attribute at scoring time (unlike ThresholdOptimizer, which does).
     """
+    del g_score  # documented above: not needed at scoring time for this mitigator
     from fairlearn.reductions import (EqualizedOdds, ExponentiatedGradient,
                                       TruePositiveRateParity)
     from sklearn.base import BaseEstimator, ClassifierMixin

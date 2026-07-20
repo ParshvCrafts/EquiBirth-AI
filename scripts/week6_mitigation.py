@@ -162,6 +162,10 @@ def main() -> None:
     baseline_auc_pr = ev.auc_pr(y_fair, p_fair_baseline)
     baseline_auc_roc = ev.auc_roc(y_fair, p_fair_baseline)
     baseline_ece = ev.ece(y_fair, p_fair_baseline)
+    # Equal-mass (quantile-binned) ECE is the stricter, more honest calibration figure when
+    # predictions pile up near the base rate: equal-width bins leave almost all mass in one or two
+    # low-probability bins and mechanically understate miscalibration.
+    baseline_ece_q = ev.ece_quantile(y_fair, p_fair_baseline)
     baseline_sens, baseline_spec = ev.sensitivity_specificity(y_fair, p_fair_baseline, thr)
     print(f"[{time.time() - t0:7.1f}s]   baseline: AUC-PR={baseline_auc_pr:.4f} "
           f"AUC-ROC={baseline_auc_roc:.4f} ECE={baseline_ece:.4f} "
@@ -185,8 +189,12 @@ def main() -> None:
     # --- Step 4: Mitigation A (reweighting) ---
     print(f"[{time.time() - t0:7.1f}s] Mitigation A: reweighting + refit xgboost...", flush=True)
     w_tr = mitigation.reweight_sample_weights(y[tr], race_all[tr])
-    spw = boosting.scale_pos_weight(y[tr])
-    est_rw = boosting._make_estimator("xgboost", xgb_params, spw, SEED)
+    # reweight_sample_weights already equalizes every (group x outcome) cell to equal mass, which
+    # class-balances positives against negatives. Constructing the estimator with scale_pos_weight>1
+    # on top of that would double-count the positive class (roughly a further 10x at 8.6%
+    # prevalence), so the reweight arm would not be a clean "baseline + reweighting" comparison.
+    # We therefore set spw=1.0 here: the sample weights ARE the class-balancing mechanism.
+    est_rw = boosting._make_estimator("xgboost", xgb_params, 1.0, SEED)
     est_rw.fit(X[tr], y[tr], sample_weight=w_tr)
 
     # Isotonic-recalibrate on cal
@@ -202,6 +210,7 @@ def main() -> None:
     rw_auc_pr = ev.auc_pr(y_fair, p_fair_rw)
     rw_auc_roc = ev.auc_roc(y_fair, p_fair_rw)
     rw_ece = ev.ece(y_fair, p_fair_rw)
+    rw_ece_q = ev.ece_quantile(y_fair, p_fair_rw)
     rw_sens, rw_spec = ev.sensitivity_specificity(y_fair, p_fair_rw, thr)
 
     print(f"[{time.time() - t0:7.1f}s]   reweight: AUC-PR={rw_auc_pr:.4f} "
@@ -320,6 +329,7 @@ def main() -> None:
             "auc_pr": baseline_auc_pr,
             "auc_roc": baseline_auc_roc,
             "ece": baseline_ece,
+            "ece_quantile": baseline_ece_q,
             "sensitivity": baseline_sens,
             "specificity": baseline_spec,
             "threshold": thr,
@@ -333,6 +343,7 @@ def main() -> None:
             "auc_pr": rw_auc_pr,
             "auc_roc": rw_auc_roc,
             "ece": rw_ece,
+            "ece_quantile": rw_ece_q,
             "sensitivity": rw_sens,
             "specificity": rw_spec,
             "threshold": thr,
@@ -351,7 +362,18 @@ def main() -> None:
             "mean_abs_eo_gap": eg_mean,
             "expgrad_baseline_sens": eg_sens_base,
             "expgrad_baseline_spec": eg_spec_base,
-            "note": "hard 0/1 from logistic base learner; no AUC-PR/ECE (no probabilities)",
+            "note": ("Hard 0/1 predictions from a logistic base learner; no AUC-PR/ECE (no "
+                     "calibrated probabilities). IMPORTANT: the near-zero mitigated sensitivity is a "
+                     "setup artifact, NOT a property of the fairness constraint. The UNCONSTRAINED "
+                     "logistic baseline already has sensitivity "
+                     f"{eg_sens_base:.3f} at the classifier's default 0.5 decision cutoff, because at "
+                     "8.6% prevalence almost no logistic score exceeds 0.5. The XGBoost baseline, by "
+                     f"contrast, is scored at a tuned {thr:.3f} threshold (sensitivity "
+                     f"{baseline_sens:.3f}), so the two are compared at incomparable operating "
+                     "points. What ExponentiatedGradient did achieve, near-complete TPR equalization "
+                     f"(worst gap {eg_worst:.3f}) with a weak convex base learner, is real; the low "
+                     "sensitivity reflects the logistic base learner plus a 0.5 cutoff, not a cost "
+                     "inherent to in-processing fairness constraints."),
         },
         "threshopt": {
             "method": "ThresholdOptimizer (group-specific thresholds on baseline scores)",

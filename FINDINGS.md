@@ -291,16 +291,21 @@ was independently recomputed and confirmed. Where they differ, the full-data fig
 
 ## Weeks 5-9 findings (deep learning, ensembles, fairness mitigation, explainability, robustness)
 
-- [2026-07-19] F20 (Week 5, deep-learning benchmark, confirms D41): TabNet and FT-Transformer were
-  benchmarked against the tuned XGBoost on a 30K-capped training subsample (100K held-out subsample,
-  max 3 epochs; both median-imputed and standardized since neural nets cannot ingest NaN). Held-out
-  AUC-PR: TabNet 0.130, FT-Transformer 0.120, versus XGBoost 0.174 on the same rows. Trees win
-  decisively, as predicted by D41 and Grinsztajn et al. (NeurIPS 2022): the weak-signal
-  administrative data (max |corr| ~0.13) provides nothing for attention or gating to exploit. The
-  deep nets are about 30-45% worse on AUC-PR; the real deliverable is TabNet's feature masks
-  (medical_risk_count 0.21, rf_ppterm 0.11, age_bracket 0.03 top three), which corroborate the SHAP
-  ranking without requiring a TreeSHAP calculation. Source: scripts/week5_deep_and_ensemble.py;
-  reports/week5_models.json.
+- [2026-07-19] F20 (Week 5, compute-capped deep-learning benchmark, consistent with D41): TabNet and
+  FT-Transformer were benchmarked against the tuned XGBoost on a 30K-capped training subsample (100K
+  held-out subsample, max 3 epochs; both median-imputed and standardized since neural nets cannot
+  ingest NaN). Held-out AUC-PR: TabNet 0.130, FT-Transformer 0.120, versus XGBoost 0.174 on the same
+  rows. This is an honest feasibility-capped benchmark, NOT a fair architecture comparison: the nets
+  saw about 6% of the boosters' rows for only 3 epochs, with small hand-set configs and no
+  hyperparameter search, because the FT-Transformer's O(n) CPU forward pass is the binding wall-clock
+  constraint. We therefore claim only that on this data and under a laptop compute budget, tuned trees
+  clearly outperform minimally trained deep tabular models, consistent with D41 and Grinsztajn et al.
+  (NeurIPS 2022); we do NOT claim the nets were given a fair chance to win, and the margin should not
+  be read as a general "trees beat deep learning" result. The F27 train-cap plateau is an XGBoost
+  property and does not license the claim that more compute would leave the nets unchanged (deep
+  tabular models are the archetype that keeps improving with data). The real deliverable is TabNet's
+  feature masks (medical_risk_count 0.21, rf_ppterm 0.11, age_bracket 0.03 top three), which
+  corroborate the SHAP ranking. Source: scripts/week5_deep_and_ensemble.py; reports/week5_models.json.
 
 - [2026-07-19] F21 (Week 5, stacked ensemble and final model selection): a cross-fitted logistic stack
   over XGBoost, LightGBM, TabNet, and FT-Transformer probabilities reached held-out AUC-PR 0.171
@@ -310,17 +315,25 @@ was independently recomputed and confirmed. Where they differ, the full-data fig
   was already validated on it. Source: reports/week5_models.json.
 
 - [2026-07-19] F22 (Week 6, fairness mitigation tradeoffs, 100K held-out subsample): four mitigation
-  strategies were compared against the unmitigated XGBoost baseline (worst group EO gap 0.39, NH Black
-  vs NH White). ThresholdOptimizer (group-specific thresholds for TPR parity) cut the worst EO gap from
-  0.39 to 0.17 at a cost of disparate treatment (race-specific decision rules) and lower specificity
-  (0.70 vs 0.61). Reweighting (cell-mass equalization, model refit) did NOT reliably reduce gaps (worst
-  EO gap rose to 0.51, now NHOPI-driven, while AUC-PR dropped from 0.172 to 0.164). ExponentiatedGradient
-  (Fairlearn reductions, TPR parity constraint, logistic base) eliminated EO gaps almost entirely (worst
-  0.07) but produced near-zero sensitivity (0.010): the constrained classifier essentially predicts
-  negative for everyone, achieving parity by being useless. The honest reading: no mitigation is free;
-  ThresholdOptimizer is the only option that meaningfully reduces gaps while retaining useful sensitivity,
-  but it requires disparate treatment, which is in tension with anti-discrimination law and is never
-  exposed in any deployed artifact. Source: scripts/week6_mitigation_run.py; reports/week6_mitigation.json.
+  strategies were compared against the unmitigated XGBoost baseline (worst-group EO gap 0.389, NH Black
+  vs NH White; mean absolute EO gap 0.139). ThresholdOptimizer (group-specific thresholds for TPR
+  parity) cut the worst EO gap to 0.173 and the mean to 0.056, at a cost of disparate treatment
+  (race-specific decision rules) and lower specificity (0.70 vs 0.61). Reweighting (cell-mass
+  equalization, refit with class balance carried by the sample weights rather than double-counted via
+  scale_pos_weight) substantially reduced the NH Black gap (from +0.389 to +0.017) and cut the mean
+  absolute gap (0.139 to 0.115), but the WORST gap rose to 0.504 driven by NH NHOPI, one of the
+  smallest and noisiest groups, and AUC-PR fell from 0.172 to 0.166: reweighting helps the large group
+  it has the mass to learn from and destabilizes tiny groups. ExponentiatedGradient (Fairlearn
+  reductions, TPR-parity constraint, logistic base) nearly eliminated EO gaps (worst 0.072) but showed
+  near-zero sensitivity (0.010). CRITICAL: that near-zero sensitivity is a SETUP ARTIFACT, not a
+  property of the fairness constraint: the UNCONSTRAINED logistic baseline already has sensitivity
+  0.009 at the classifier's default 0.5 cutoff, because at 8.6% prevalence almost no logistic score
+  exceeds 0.5, whereas the XGBoost baseline is scored at a tuned 0.078 threshold. The two are compared
+  at incomparable operating points; what ExponentiatedGradient actually achieved (near-complete TPR
+  equalization with a weak convex learner) is real. The honest reading: no mitigation is free;
+  ThresholdOptimizer most reliably reduces gaps while retaining useful sensitivity, but it requires
+  disparate treatment, which is in tension with anti-discrimination law and is never exposed in any
+  deployed artifact. Source: scripts/week6_mitigation.py; reports/week6_mitigation.json.
 
 - [2026-07-19] F23 (Week 7, SHAP explainability, 30K subsample): global SHAP top predictors for the
   selected XGBoost model are priorlive (0.161), medical_risk_count (0.134), mager (0.115), rf_ppterm
@@ -336,10 +349,20 @@ was independently recomputed and confirmed. Where they differ, the full-data fig
 - [2026-07-19] F24 (Week 7, Black-White gap decomposition, 30K subsample, g-computation): raw NH Black
   minus NH White singleton preterm gap is 4.9 percentage points. Full covariate adjustment (SES +
   clinical history) explains 43% (CI 40-47%); SES-only adjustment explains 22%; clinical-history-only
-  explains 19%. The honest range is 19-43% explained depending on covariate specification. CRITICAL
-  CAVEAT (kept from F11): the adjusting covariates (education, payment, WIC) are themselves products of
-  structural racism, so even the 43% "explained" share is an overstatement, and the 57% unexplained
-  residual is a LOWER bound on the structural contribution. Policy reading unchanged from F11: targeting
+  explains 19%. The honest range is 19-43% explained depending on covariate specification. METHOD
+  FRAMING: this is a MEDIATION-style decomposition, not confounding adjustment. Education, insurance,
+  WIC, BMI, and chronic conditions are mediators downstream of structural racism, not confounders of a
+  race "effect", so the "explained" share is the portion of the association statistically transmitted
+  through measured mediators, and the residual is the direct-plus-unmeasured portion. The estimator is
+  g-computation standardization over a LOGISTIC model (linear in covariates); because the true risk
+  surface is nonlinear and interacted (see the SHAP dependence plots), the explained share is
+  functional-form dependent and the 19-43% range reflects covariate-set choice only, not model-form
+  uncertainty. We use standardization language, not counterfactual-in-race language, because race is a
+  social marker of exposure, not a manipulable treatment. CRITICAL CAVEAT (kept from F11): the
+  adjusting covariates are themselves products of structural racism, so even the 43% "explained" share
+  is an overstatement, and the unexplained residual is a LOWER bound on the structural contribution,
+  under the stated assumption that every measured covariate is wholly downstream of structural racism
+  and no non-structural race-associated cause is omitted. Policy reading unchanged from F11: targeting
   only the measured SES/access factors would close at most a fifth to a half of the gap. Source:
   reports/week7_explain.json.
 
@@ -349,13 +372,22 @@ was independently recomputed and confirmed. Where they differ, the full-data fig
   well within bootstrap noise. Per-year ECE stays below 0.003 every year (max 0.0033 in 2020), and
   per-year AUC-ROC ranges from 0.656 to 0.669 (no monotonic drift). The model is stable across the
   COVID regime change because its signal comes from maternal demographics and history that did not shift
-  materially with the pandemic. Source: reports/week8_robustness.json.
+  materially with the pandemic. SCOPE CAVEAT: this establishes temporal stability WITHIN the NCHS
+  natality system (same birth-certificate instrument and coding across 2018-2024), not external
+  validity. The model is not validated on any non-NCHS population or clinical cohort; the small
+  out-of-time drop should not be read as evidence it would transport to a different data source or care
+  setting. Source: reports/week8_robustness.json.
 
 - [2026-07-19] F26 (Week 8, race-stratified models, hypothesis-generating): separate XGBoost models
   trained and tested within each major race group (at least 25K training rows). Held-out AUC-ROC: NH
   White 0.654, NH Black 0.636, Hispanic 0.620, NH Multiracial 0.613, NH Asian 0.607. The range is
   0.61-0.65, narrower than the inter-model spread, confirming that the modest ceiling holds within every
-  group. Top predictors differ: for NH Black the leader is rf_ppterm (prior preterm, importance 0.394)
+  group. NOTE on metric choice: cross-group comparison uses AUC-ROC, which is prevalence-robust, NOT
+  AUC-PR. AUC-PR is prevalence-dependent, so the higher NH Black AUC-PR (0.213 vs NH White 0.158) is
+  partly a mechanical consequence of NH Black's higher preterm prevalence (about 12.3% vs 7.5%) and
+  does not indicate the model serves that group better; on the prevalence-robust AUC-ROC the ranking in
+  fact reverses (NH Black 0.636 < NH White 0.654). Top predictors differ: for NH Black the leader is
+  rf_ppterm (prior preterm, importance 0.394)
   followed by rf_phype (pre-pregnancy hypertension, 0.146); for NH White, rf_ppterm leads (0.300)
   followed by rf_phype (0.141). For Hispanic, rf_ppterm also leads (0.362). NH Asian is the only group
   where age_bracket rises to top-5 (importance 0.045). These differences are framed as hypotheses, not

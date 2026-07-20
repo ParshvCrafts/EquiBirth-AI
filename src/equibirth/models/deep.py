@@ -71,6 +71,7 @@ class _FTWrapper:
 
         _set_torch_determinism(seed)
         self.torch = torch
+        self.seed = seed
         self.model = rtdl.FTTransformer.make_baseline(
             n_num_features=n_features, cat_cardinalities=None,
             d_token=32, n_blocks=2, attention_dropout=0.1,
@@ -86,10 +87,13 @@ class _FTWrapper:
         loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=torch.tensor(float(pos_weight)))
         Xt = torch.tensor(X); yt = torch.tensor(y, dtype=torch.float32)
         n = len(Xt)
+        # Explicit generator so the shuffle sequence is reproducible regardless of how much global
+        # torch RNG was consumed during model construction.
+        gen = torch.Generator().manual_seed(int(self.seed))
         best_val, best_state, patience_left = -np.inf, None, max(3, max_epochs // 4)
         for _ in range(max_epochs):
             self.model.train()
-            perm = torch.randperm(n)
+            perm = torch.randperm(n, generator=gen)
             for i in range(0, n, batch_size):
                 idx = perm[i:i + batch_size]
                 opt.zero_grad()

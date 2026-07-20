@@ -101,7 +101,7 @@ Per-group EO gaps (positive = higher TPR than NH White):
 | Baseline (calibrated XGBoost) | 0.3893 | 0.1391 | 0.1723 | Reference |
 | ThresholdOptimizer | 0.1729 | 0.0557 | -- | Disparate treatment (group-specific thresholds) |
 | ExponentiatedGradient | 0.0720 | 0.0178 | -- | Near-zero sensitivity; academic exercise |
-| Reweighting | 0.5103 | 0.1583 | 0.1639 | Performance cost |
+| Reweighting | 0.5042 | 0.1147 | 0.1656 | Performance cost |
 
 Best mitigation for EO parity: ThresholdOptimizer (group-specific thresholds) reduces
 worst-group EO gap from 0.3893 to
