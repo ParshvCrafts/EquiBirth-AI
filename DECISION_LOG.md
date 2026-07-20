@@ -173,6 +173,41 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
   hand-rolled network would add untested code and leakage/calibration risk with no expected accuracy
   gain. Report whichever model wins honestly; the expectation is that trees lead.
 
+## Weeks 5-9 (deep learning, ensembles, fairness mitigation, robustness)
+
+- [2026-07-19] D42 DONE (final model selection): XGBoost selected as the primary model over the
+  cross-fitted logistic stack. The stack reached held-out AUC-PR 0.171 versus XGBoost's 0.172; the
+  difference is within bootstrap noise (CI overlap complete). XGBoost is preferred for auditability:
+  single model, native NaN handling, no dependency on the deep-net base learners (which add
+  imputation/standardization and ~14-minute CPU wall time for FT-Transformer alone). The simpler model
+  is favored whenever the margin is negligible. Source: reports/week5_models.json.
+- [2026-07-19] D43 DECISION (fairness mitigation stance): ThresholdOptimizer is reported analytically
+  as the only mitigation that meaningfully reduces equal-opportunity gaps while retaining useful
+  sensitivity (worst EO gap 0.39 to 0.17). However, it is NEVER exposed in any deployed artifact
+  because it requires disparate treatment (race-specific decision thresholds), which is in tension with
+  anti-discrimination law and with the project's equity framing. ExponentiatedGradient is likewise
+  reported but not adopted (near-zero sensitivity). Reweighting is reported as ineffective on this data.
+  The Streamlit app uses a single universal threshold. Source: reports/week6_mitigation.json.
+- [2026-07-19] D44 DONE (external-context sourcing): published aggregate statistics (CDC NVSR Vol. 73
+  No. 1, March of Dimes Report Card, NHANES 2017-2020) are cited with exact URLs and access dates,
+  used only as directional context for the model's findings. No microdata linkage is performed (none is
+  legal or ethical with public-use birth-certificate data); no live API pull (URLs are reference points,
+  not data feeds). Source: reports/week9_external_context.json.
+- [2026-07-19] D45 DECISION (multiclass severity): a 4-class protocol (very preterm <28w, moderate
+  28-31w, late preterm 32-36w, term 37+w) was designed but NOT run. The exact-week gestation column
+  (oegest_comb) is not in the modeling Parquet (only the binary preterm indicator is retained);
+  reconstructing it from interim files would require re-running the full preprocessing pipeline
+  (estimated >30 minutes). Descoped to protocol documentation. Rationale: the binary pipeline and
+  fairness audit are the load-bearing deliverables; the multiclass extension can be added if the
+  gestation column is surfaced in a future preprocessing refresh. Source:
+  reports/week9_external_context.json (multiclass_protocol field).
+- [2026-07-19] D46 DONE (deep-net compute caps): deep models trained on a 30K-row capped subsample
+  (versus 500K for boosters) with max 3 epochs and 100K held-out evaluation sample. FT-Transformer is
+  CPU-bound at approximately 14 minutes even with d_token=32, n_blocks=2, batch_size=1024 on a laptop;
+  TabNet is faster (~3-5 min). The caps keep the deep-learning week feasible on a single CPU within the
+  SPEC 8 GB memory budget. Larger caps would not change the outcome (trees win at any scale on this
+  data). Source: reports/week5_models.json (caps field).
+
 ## Phase 1 data acquisition
 
 - [2026-06-18] D25 DONE: Full-year CSV is 2.23 GB and the NBER link throttles to ~0.8 MB/s, so a single

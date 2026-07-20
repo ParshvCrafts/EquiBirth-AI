@@ -1,15 +1,14 @@
 """Compile the project code-reference notebook: the tested foundation the weekly notebooks build on.
 
-The weekly deliverable notebooks (week1_01, week1_02, week1_03, week2_01, week3_01, week4_01) import
-their load-bearing logic from ``src/equibirth/`` so the test suite guards it against drift, and inline
-the rest in per-notebook SETUP blocks. A reader of any single weekly notebook cannot see that imported
-logic. This reference surfaces and explains every piece of the weeks-1-4 code in one place.
+The weekly deliverable notebooks import their load-bearing logic from ``src/equibirth/`` so the test
+suite guards it against drift, and inline the rest in per-notebook SETUP blocks. A reader of any
+single weekly notebook cannot see that imported logic. This reference surfaces and explains every
+piece of the code in one place.
 
 The mechanism that keeps this notebook honest is ``inspect.getsource``: every code listing prints the
 LIVE source of the ``equibirth`` package, which the SETUP cell imports directly from the working-tree
 ``src/`` (added to ``sys.path`` in setup), so the shown code is exactly what the tests run against and
-cannot drift from it. This reference is scoped to WEEKS-1-4 code only; later phases (SHAP, fairness
-mitigation, gap decomposition) are PLANNED and deliberately not shown here.
+cannot drift from it.
 
 Run (PYTHONPATH is only needed to run this generator):
   PYTHONPATH=src ./.venv/bin/python scripts/week1_build_reference.py
@@ -61,6 +60,9 @@ warnings.filterwarnings("ignore")
 from equibirth.ingest import schema
 from equibirth.features import build as fbuild, leakage as fleak, splits as fsplits, full_dataset as ffull
 from equibirth.models import evaluate as mev, baselines as mbase, boosting as mboost
+from equibirth.models import deep as mdeep, ensemble as mens
+from equibirth.eval import robustness as erob
+from equibirth.fairness import mitigation as fmit
 
 def show(obj):
     """Print the LIVE source of a function/class so this notebook cannot drift from the tested code."""
@@ -146,21 +148,24 @@ def build() -> list:
         ("evaluate", "Calibration-first evaluation"),
         ("baselines", "Baseline models"),
         ("boosting", "Gradient boosting"),
+        ("deep", "Deep tabular benchmarks"),
+        ("ensemble", "Stacked ensemble"),
+        ("robustness", "Out-of-time robustness"),
+        ("mitigation", "Fairness mitigation"),
         ("helpers", "The inlined notebook helpers"),
         ("map", "How it all fits, and the test map"),
     ]
     cells = [
         md("# Project Code Reference: the tested foundation the weekly notebooks build on\n\n"
-           "The weekly notebooks (`week1_01`, `week1_02`, `week1_03`, `week2_01`, `week3_01`, "
-           "`week4_01`) import this logic from `src/equibirth/` so the test suite guards it against "
-           "drift, and inline the rest in per-notebook SETUP blocks. A reader of any single weekly "
-           "notebook sees the story but not the machinery. This notebook shows and explains every piece "
-           "in one place.\n\n"
-           "Everything below is the code behind **weeks 1 through 4**: the raw-file schema and leakage "
-           "classification, the leakage-safe feature builder and its guards, the deterministic splits, "
-           "the full-population assembly, the calibration-first evaluation metrics, and the baseline and "
-           "gradient-boosting model factories. Later phases (SHAP explanations, fairness mitigation, and "
-           "the racial-gap decomposition) are PLANNED and are deliberately not shown here."),
+           "The weekly notebooks import this logic from `src/equibirth/` so the test suite guards it "
+           "against drift, and inline the rest in per-notebook SETUP blocks. A reader of any single "
+           "weekly notebook sees the story but not the machinery. This notebook shows and explains every "
+           "piece in one place.\n\n"
+           "The code below covers the full pipeline: the raw-file schema and leakage classification, "
+           "the leakage-safe feature builder and its guards, the deterministic splits, the full-population "
+           "assembly, the calibration-first evaluation metrics, the baseline and gradient-boosting model "
+           "factories, the deep tabular benchmarks (TabNet and FT-Transformer), the stacked ensemble, "
+           "the out-of-time robustness helpers, and the fairness-mitigation wrappers."),
         md(contents(toc)),
         # ---- read ----
         md(anchor("read", "How to read this notebook") + "\n\n"
@@ -182,14 +187,14 @@ def build() -> list:
            "reference. Those are called out explicitly. And the final section is the inlined notebook "
            "SETUP helpers, which are not importable and so are pasted (as read-only text) from the "
            "generators rather than shown via `inspect`.\n\n"
-           "First, the setup cell. It imports the eight weeks-1-4 modules, defines `show(obj)` (the thin "
+           "First, the setup cell. It imports the twelve modules, defines `show(obj)` (the thin "
            "wrapper around `inspect.getsource`), and defines `load_slice`, which reads a small "
            "single-year slice of the cleaned data so the live examples run fast and stay memory-safe."),
         code(SETUP),
         code(
-            "print('Modules surfaced in this reference (weeks 1-4):')\n"
-            "for m in [schema, fbuild, fleak, fsplits, ffull, mev, mbase, mboost]:\n"
-            "    print(f'  {m.__name__:<34} {m.__doc__.strip().splitlines()[0]}')"),
+            "print('Modules surfaced in this reference:')\n"
+            "for m in [schema, fbuild, fleak, fsplits, ffull, mev, mbase, mboost, mdeep, mens, erob, fmit]:\n"
+            "    print(f'  {m.__name__:<40} {m.__doc__.strip().splitlines()[0]}')"),
         # ---- schema ----
         md(anchor("schema", "The schema and leakage classification") + "\n\n"
            "`equibirth.ingest.schema` is the enforceable core of the project's integrity. It expresses "
@@ -444,6 +449,65 @@ def build() -> list:
            "These are shown for reference only and are **not run here**: tuning and fitting boosters is "
            "a training job."),
         code("show(mboost.fit_calibrated)"),
+        # ---- deep ----
+        md(anchor("deep", "Deep tabular benchmarks") + "\n\n"
+           "`equibirth.models.deep` provides TabNet (pytorch-tabnet) and FT-Transformer (rtdl) as "
+           "honest benchmarks behind the same contract as the boosters (D41). The signal in this "
+           "administrative data is too weak for neural nets to exploit (max |corr| ~0.13, prevalence "
+           "~8.6%), so trees are expected to win and did win (F20). The real deliverable is TabNet's "
+           "attention-based feature masks, which give an independent importance ranking without needing "
+           "TreeSHAP.\n\n"
+           "Unlike boosters, neural nets cannot handle NaN, so `_prep` median-imputes (fit on train) "
+           "and standardizes. The rest follows the same discipline: fit on train, early-stop on val, "
+           "isotonic-recalibrate on val, report on held-out."),
+        code("show(mdeep.fit)"),
+        md("`predict` scores a partition using the fitted estimator and the already-imputed matrix."),
+        code("show(mdeep.predict)"),
+        md("`fit_predict` composes fitting, calibration, and scoring in one call, matching the "
+           "contract of the boosting module."),
+        code("show(mdeep.fit_predict)"),
+        md("`tabnet_feature_masks` extracts the global feature importance from TabNet's built-in "
+           "explain mechanism. The resulting ranking is associational (same caveats as SHAP) and is "
+           "checked against the leakage taxonomy before reporting."),
+        code("show(mdeep.tabnet_feature_masks)"),
+        # ---- ensemble ----
+        md(anchor("ensemble", "Stacked ensemble") + "\n\n"
+           "`equibirth.models.ensemble` implements the cross-fitted logistic meta-learner (roadmap "
+           "item 2). It stacks base-model probabilities in logit space and uses stratified K-fold "
+           "cross-fitting to prevent meta-leakage. The stack is deliberately simple: with base models "
+           "this correlated and signal this weak, anything fancier overfits.\n\n"
+           "`oof_stack` fits the cross-fitted stack and returns the meta-model plus out-of-fold "
+           "probabilities."),
+        code("show(mens.oof_stack)"),
+        md("`predict_stack` scores a new partition using the fitted meta-model and the base "
+           "probabilities from that partition."),
+        code("show(mens.predict_stack)"),
+        # ---- robustness ----
+        md(anchor("robustness", "Out-of-time robustness") + "\n\n"
+           "`equibirth.eval.robustness` answers the deployment question a random split cannot: does "
+           "performance and calibration survive a regime change? Era boundaries are fixed by the "
+           "pandemic timeline (pre-COVID 2018-2019, COVID 2020-2021, recent 2022-2024), not tuned. "
+           "A model trained on pre-COVID births is tested on COVID-era and recent-era births.\n\n"
+           "`out_of_time_masks` returns disjoint boolean masks keyed by era."),
+        code("show(erob.out_of_time_masks)"),
+        md("`yearly_drift` computes per-year n, prevalence, AUC-ROC, AUC-PR, and ECE so drift can "
+           "be read as a time series rather than a single pre/post comparison."),
+        code("show(erob.yearly_drift)"),
+        # ---- mitigation ----
+        md(anchor("mitigation", "Fairness mitigation") + "\n\n"
+           "`equibirth.fairness.mitigation` holds the bias-mitigation experiments (SPEC FR9.2). The "
+           "module reports the accuracy-fairness tradeoff of each approach; nothing here decides which "
+           "mitigation to adopt (that is a value judgment, examined in F22/D43).\n\n"
+           "`expgrad_predictions` wraps Fairlearn's ExponentiatedGradient reductions. It fits a "
+           "logistic base learner under a TPR-parity or equalized-odds constraint and returns both "
+           "baseline and mitigated hard predictions, so callers can price the fairness/accuracy "
+           "tradeoff directly."),
+        code("show(fmit.expgrad_predictions)"),
+        md("`threshold_optimizer_predictions` wraps Fairlearn's ThresholdOptimizer: it learns "
+           "group-specific thresholds on precomputed scores to equalize TPR across groups. This IS "
+           "disparate treatment (different decision rules by race) and is reported analytically, "
+           "never deployed."),
+        code("show(fmit.threshold_optimizer_predictions)"),
         # ---- helpers ----
         md(anchor("helpers", "The inlined notebook helpers") + "\n\n"
            "Not all of the weekly-notebook logic lives in the package. Some small helpers are defined "
@@ -478,8 +542,8 @@ def build() -> list:
         code("print(" + repr(HELPERS_RATE) + ")"),
         # ---- map ----
         md(anchor("map", "How it all fits, and the test map") + "\n\n"
-           "Put together, the call graph of the weeks-1-4 code is a straight line from raw certificate "
-           "to scored prediction:\n\n"
+           "Put together, the call graph runs from raw certificate to scored prediction to fairness "
+           "audit:\n\n"
            "1. **`ingest/schema.py`** defines the leakage classification (which raw columns are "
            "legitimate, which are barred, and why) and the per-variable sentinel codes. The ingest layer "
            "uses it to write the de-sentinelled per-year cleaned Parquet files.\n"
@@ -494,8 +558,13 @@ def build() -> list:
            "modeling bundle.\n"
            "5. **`models/baselines.py`** and **`models/boosting.py`** consume `X`, `y`, and the split "
            "masks to fit calibrated models and return held-out probabilities.\n"
-           "6. **`models/evaluate.py`** scores those probabilities with the calibration-first metrics "
-           "and the tiered stratified report.\n\n"
+           "6. **`models/deep.py`** benchmarks TabNet and FT-Transformer on the same data.\n"
+           "7. **`models/ensemble.py`** stacks the base-model probabilities into a logistic meta-learner.\n"
+           "8. **`models/evaluate.py`** scores those probabilities with the calibration-first metrics "
+           "and the tiered stratified report.\n"
+           "9. **`eval/robustness.py`** tests temporal stability via pre-COVID/post-COVID splits.\n"
+           "10. **`fairness/mitigation.py`** runs ExponentiatedGradient and ThresholdOptimizer to "
+           "price the fairness/accuracy tradeoff.\n\n"
            "Every one of these modules is guarded by a test file, which is what makes the weekly "
            "notebooks safe to build on:\n\n"
            "| Module | Test file |\n"
@@ -507,7 +576,11 @@ def build() -> list:
            "| `features/full_dataset.py` | `tests/test_features_full_dataset.py` |\n"
            "| `models/evaluate.py` | `tests/test_models_evaluate.py` |\n"
            "| `models/baselines.py` | `tests/test_models_baselines.py` |\n"
-           "| `models/boosting.py` | `tests/test_models_boosting.py` |\n\n"
+           "| `models/boosting.py` | `tests/test_models_boosting.py` |\n"
+           "| `models/deep.py` | `tests/test_models_deep.py` |\n"
+           "| `models/ensemble.py` | `tests/test_models_ensemble.py` |\n"
+           "| `eval/robustness.py` | `tests/test_eval_robustness.py` |\n"
+           "| `fairness/mitigation.py` | `tests/test_fairness_mitigation.py` |\n\n"
            "That is the whole point of importing rather than re-implementing: the code you have just "
            "read is the code the tests cover, and the code the weekly notebooks run. Nothing in this "
            "reference can drift from either." + AUTHOR),
