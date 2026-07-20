@@ -16,6 +16,8 @@ NaN policy: unlike the boosters, neural nets cannot ingest NaN; features are med
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 VALID = ("tabnet", "ft_transformer")
@@ -26,6 +28,12 @@ def _set_torch_determinism(seed: int) -> None:
 
     torch.manual_seed(seed)
     torch.use_deterministic_algorithms(True, warn_only=True)
+    # Torch defaults to a single intra-op thread for small models on some macOS builds; give it the
+    # cores we allow the rest of the pipeline so the CPU benchmark completes in reasonable wall time.
+    try:
+        torch.set_num_threads(max(1, int(os.environ.get("EQUIBIRTH_TORCH_THREADS", "4"))))
+    except Exception:  # pragma: no cover - torch thread config is best-effort
+        pass
 
 
 def _prep(X: np.ndarray, y: np.ndarray, tr: np.ndarray):
@@ -63,8 +71,10 @@ class _FTWrapper:
 
         _set_torch_determinism(seed)
         self.torch = torch
-        self.model = rtdl.FTTransformer.make_default(
-            n_num_features=n_features, cat_cardinalities=None, d_out=1,
+        self.model = rtdl.FTTransformer.make_baseline(
+            n_num_features=n_features, cat_cardinalities=None,
+            d_token=32, n_blocks=2, attention_dropout=0.1,
+            ffn_d_hidden=64, ffn_dropout=0.1, residual_dropout=0.0, d_out=1,
         )
         self.device = torch.device("cpu")
         self.model.to(self.device)
@@ -117,32 +127,50 @@ class _FTWrapper:
         return np.column_stack([1 - p1, p1])
 
 
-def fit_predict(name: str, X: np.ndarray, y: np.ndarray, tr: np.ndarray, val: np.ndarray,
-                ho: np.ndarray, *, max_epochs: int = 20, seed: int = 42,
-                calibrate: bool = True) -> np.ndarray:
-    """Fit a deep tabular model on ``tr`` (early-stop on ``val``), isotonic-recalibrate on
-    ``val``, and return held-out probabilities on ``ho``."""
+def fit(name: str, X: np.ndarray, y: np.ndarray, tr: np.ndarray, val: np.ndarray, *,
+        max_epochs: int = 20, seed: int = 42):
+    """Fit a deep tabular model on ``tr`` (early-stopping on ``val``).
+
+    Returns ``(est, Xp)``: the fitted estimator plus the imputed+standardized full matrix
+    (prep fit on train only), so callers can score any partition once via ``predict`` without
+    refitting. ``fit_predict`` below composes this with isotonic calibration.
+    """
     name = name.lower()
     if name not in VALID:
         raise ValueError(f"Unknown deep model {name!r}; expected one of {VALID}.")
     X = np.asarray(X, dtype=np.float32)
     y = np.asarray(y).astype(int)
-    tr = np.asarray(tr); val = np.asarray(val); ho = np.asarray(ho)
+    tr = np.asarray(tr); val = np.asarray(val)
     _set_torch_determinism(seed)
     np.random.seed(seed)
 
     Xp = _prep(X, y, tr)
     if name == "tabnet":
         est = _fit_tabnet(Xp, y, tr, val, max_epochs=max_epochs, seed=seed)
-        raw_val = est.predict_proba(Xp[val])[:, 1]
-        raw_ho = est.predict_proba(Xp[ho])[:, 1]
     else:
         pos = max(int(y[tr].sum()), 1)
         spw = float((len(y[tr]) - pos) / pos)
         est = _FTWrapper(Xp.shape[1], seed).fit(
             Xp[tr], y[tr], Xp[val], y[val], max_epochs=max_epochs, pos_weight=spw)
-        raw_val = est.predict_proba(Xp[val])[:, 1]
-        raw_ho = est.predict_proba(Xp[ho])[:, 1]
+    return est, Xp
+
+
+def predict(est, Xp: np.ndarray, mask: np.ndarray = None) -> np.ndarray:
+    """Raw (uncalibrated) positive-class probabilities on ``Xp[mask]`` (all rows if None)."""
+    Z = Xp if mask is None else Xp[np.asarray(mask)]
+    return est.predict_proba(Z)[:, 1]
+
+
+def fit_predict(name: str, X: np.ndarray, y: np.ndarray, tr: np.ndarray, val: np.ndarray,
+                ho: np.ndarray, *, max_epochs: int = 20, seed: int = 42,
+                calibrate: bool = True) -> np.ndarray:
+    """Fit a deep tabular model on ``tr`` (early-stop on ``val``), isotonic-recalibrate on
+    ``val``, and return held-out probabilities on ``ho``."""
+    y = np.asarray(y).astype(int)
+    val = np.asarray(val); ho = np.asarray(ho)
+    est, Xp = fit(name, X, y, tr, val, max_epochs=max_epochs, seed=seed)
+    raw_val = predict(est, Xp, val)
+    raw_ho = predict(est, Xp, ho)
 
     if not calibrate or len(np.unique(y[val])) < 2:
         return raw_ho
