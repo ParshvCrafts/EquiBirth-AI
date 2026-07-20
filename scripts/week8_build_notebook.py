@@ -91,7 +91,9 @@ def build():
            "Week 7 decomposed the racial gap in predicted risk into feature-group contributions. "
            "This week we stress-test the model against time and subpopulations. The questions: "
            "does the model hold up when the world changes (COVID), and do per-group models "
-           "reveal blind spots that the pooled model hides?"),
+           "reveal blind spots that the pooled model hides?\n\n"
+           "As throughout this project, nothing here is a clinical tool: these are associational "
+           "patterns in administrative data, not statements about any individual pregnancy."),
         md(contents(toc)),
 
         # ---- setup ----

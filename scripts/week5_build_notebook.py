@@ -94,7 +94,9 @@ def build():
            "and honestly positioned in the published administrative-data band. This week we ask: can "
            "deep tabular architectures do better? And if we stack everything together, does the "
            "ensemble lift the ceiling? The answers turn out to be no and barely, which is exactly "
-           "what the literature predicts for structured tabular data of this kind."),
+           "what the literature predicts for structured tabular data of this kind.\n\n"
+           "As throughout this project, nothing here is a clinical tool: these are associational "
+           "patterns in administrative data, not statements about any individual pregnancy."),
         md(contents(toc)),
 
         # ---- setup ----

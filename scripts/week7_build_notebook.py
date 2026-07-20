@@ -94,7 +94,10 @@ def build():
            "overall performance. This week we change the question: instead of *fixing* the model, "
            "we *interrogate* it. What features drive predictions? Do those drivers differ across "
            "racial groups? And how much of the observed racial gap in predicted risk can measured "
-           "clinical and socioeconomic factors account for?"),
+           "clinical and socioeconomic factors account for?\n\n"
+           "As throughout this project, nothing here is a clinical tool: these are associational "
+           "patterns in administrative data, not statements about any individual, and race is a "
+           "marker of exposure to structural racism, never a biological cause."),
         md(contents(toc)),
 
         # ---- setup ----
