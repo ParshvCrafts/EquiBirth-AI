@@ -62,7 +62,8 @@ from equibirth.features import build as fbuild, leakage as fleak, splits as fspl
 from equibirth.models import evaluate as mev, baselines as mbase, boosting as mboost
 from equibirth.models import deep as mdeep, ensemble as mens
 from equibirth.eval import robustness as erob
-from equibirth.fairness import mitigation as fmit
+from equibirth.fairness import mitigation as fmit, decomposition as fdecomp
+from equibirth.explain import shap_analysis as mshap
 
 def show(obj):
     """Print the LIVE source of a function/class so this notebook cannot drift from the tested code."""
@@ -151,6 +152,8 @@ def build() -> list:
         ("deep", "Deep tabular benchmarks"),
         ("ensemble", "Stacked ensemble"),
         ("robustness", "Out-of-time robustness"),
+        ("shap", "SHAP explainability"),
+        ("decomposition", "Black-White gap decomposition"),
         ("mitigation", "Fairness mitigation"),
         ("helpers", "The inlined notebook helpers"),
         ("map", "How it all fits, and the test map"),
@@ -165,7 +168,8 @@ def build() -> list:
            "the leakage-safe feature builder and its guards, the deterministic splits, the full-population "
            "assembly, the calibration-first evaluation metrics, the baseline and gradient-boosting model "
            "factories, the deep tabular benchmarks (TabNet and FT-Transformer), the stacked ensemble, "
-           "the out-of-time robustness helpers, and the fairness-mitigation wrappers."),
+           "the out-of-time robustness helpers, the SHAP explainability layer, the Black-White gap "
+           "decomposition, and the fairness-mitigation wrappers."),
         md(contents(toc)),
         # ---- read ----
         md(anchor("read", "How to read this notebook") + "\n\n"
@@ -187,13 +191,13 @@ def build() -> list:
            "reference. Those are called out explicitly. And the final section is the inlined notebook "
            "SETUP helpers, which are not importable and so are pasted (as read-only text) from the "
            "generators rather than shown via `inspect`.\n\n"
-           "First, the setup cell. It imports the twelve modules, defines `show(obj)` (the thin "
+           "First, the setup cell. It imports the fourteen modules, defines `show(obj)` (the thin "
            "wrapper around `inspect.getsource`), and defines `load_slice`, which reads a small "
            "single-year slice of the cleaned data so the live examples run fast and stay memory-safe."),
         code(SETUP),
         code(
             "print('Modules surfaced in this reference:')\n"
-            "for m in [schema, fbuild, fleak, fsplits, ffull, mev, mbase, mboost, mdeep, mens, erob, fmit]:\n"
+            "for m in [schema, fbuild, fleak, fsplits, ffull, mev, mbase, mboost, mdeep, mens, erob, mshap, fdecomp, fmit]:\n"
             "    print(f'  {m.__name__:<40} {m.__doc__.strip().splitlines()[0]}')"),
         # ---- schema ----
         md(anchor("schema", "The schema and leakage classification") + "\n\n"
@@ -493,6 +497,74 @@ def build() -> list:
         md("`yearly_drift` computes per-year n, prevalence, AUC-ROC, AUC-PR, and ECE so drift can "
            "be read as a time series rather than a single pre/post comparison."),
         code("show(erob.yearly_drift)"),
+        # ---- shap ----
+        md(anchor("shap", "SHAP explainability") + "\n\n"
+           "`equibirth.explain.shap_analysis` is the explainability layer Week 7 leans on (SPEC FR10). "
+           "It turns the fitted tree model into a global feature-importance ranking and, more "
+           "importantly, race-stratified rankings: if the top predictors differ across groups (say prior "
+           "preterm birth dominating for one group while access factors dominate for another), that "
+           "difference is itself a finding about where risk concentrates. Every reading here is "
+           "associational, never causal.\n\n"
+           "`shap_values_for` returns the `(n_samples, n_features)` SHAP matrix for a fitted tree model. "
+           "It normalizes across SHAP API versions: the older per-class list and the newer 3-D "
+           "`(samples, features, classes)` array both collapse to the positive-class contributions."),
+        code("show(mshap.shap_values_for)"),
+        md("`mean_abs_importance` ranks features by mean absolute SHAP value (descending). Mean |SHAP| "
+           "is the standard global-importance summary: it measures how much each feature moves the "
+           "prediction on average, regardless of direction."),
+        code("show(mshap.mean_abs_importance)"),
+        md("`top_features_by_group` computes the mean-|SHAP| ranking WITHIN each requested race group, "
+           "returning the top-N per group. This is the mechanism behind the stratified-importance finding: "
+           "empty groups are skipped rather than erroring, so small groups do not break the call."),
+        code("show(mshap.top_features_by_group)"),
+        md("A tiny live example. On a toy two-feature problem where a random forest learns that the first "
+           "feature carries the signal, `mean_abs_importance` should rank it first. This runs fast and "
+           "needs no fitted project model."),
+        code(
+            "from sklearn.ensemble import RandomForestClassifier\n"
+            "rng = np.random.default_rng(0)\n"
+            "Xt = rng.normal(size=(300, 2))\n"
+            "yt = (Xt[:, 0] > 0).astype(int)\n"
+            "rf = RandomForestClassifier(n_estimators=40, random_state=0).fit(Xt, yt)\n"
+            "sv = mshap.shap_values_for(rf, Xt)\n"
+            "print('ranking:', mshap.mean_abs_importance(sv, ['signal_x0', 'noise_x1']))"),
+        # ---- decomposition ----
+        md(anchor("decomposition", "Black-White gap decomposition") + "\n\n"
+           "`equibirth.fairness.decomposition` answers research question 4 (SPEC FR10): how much of the "
+           "observed Black-White preterm gap is statistically associated with measured covariates, and how "
+           "much is left unexplained? It uses **g-computation (standardization)** over a logistic model: "
+           "fit preterm on race plus measured covariates, then compare the counterfactual mean risk if "
+           "everyone were assigned the focal race versus the reference race, holding each person's "
+           "covariates fixed. The difference is the covariate-adjusted (unexplained) gap; the raw gap "
+           "minus that adjusted gap is the share associated with the measured covariates.\n\n"
+           "The heavy caveat is stated in the module docstring and must travel with any use: the "
+           "covariates (education, payment, WIC) are themselves products of structural racism, so the "
+           "explained share is inflated and the unexplained residual is a LOWER bound on structural "
+           "contributions. This is association, not proof of mechanism.\n\n"
+           "`Decomposition` is the result dataclass: raw gap, adjusted gap, explained absolute and "
+           "percentage, and the two group sample sizes."),
+        code("show(fdecomp.Decomposition)"),
+        md("`decompose_gap` does the work. It takes the measured covariates (explicitly NOT including "
+           "race), the target, and the two boolean group masks, median-imputes and standardizes the "
+           "covariates, fits the logistic model with race plus covariates, and standardizes over the "
+           "COMBINED covariate distribution so the adjusted gap is not confounded by differing covariate "
+           "distributions between the two groups."),
+        code("show(fdecomp.decompose_gap)"),
+        md("A live example. Construct a case where a single covariate fully drives the gap (the focal "
+           "group has a higher covariate value, and the covariate raises risk identically for both "
+           "groups). The decomposition should attribute nearly all of the raw gap to the covariate, "
+           "leaving an adjusted (unexplained) gap near zero."),
+        code(
+            "rng = np.random.default_rng(1)\n"
+            "n = 4000\n"
+            "focal = np.array([True] * (n // 2) + [False] * (n // 2))\n"
+            "cov = np.where(focal, rng.normal(1.0, 1, n), rng.normal(-1.0, 1, n))\n"
+            "risk = 1 / (1 + np.exp(-(cov)))\n"
+            "y = (rng.uniform(size=n) < risk).astype(int)\n"
+            "res = fdecomp.decompose_gap(cov.reshape(-1, 1), y, focal, ~focal)\n"
+            "print(f'raw gap      : {res.raw_gap:.4f}')\n"
+            "print(f'adjusted gap : {res.adjusted_gap:.4f}')\n"
+            "print(f'explained pct: {res.explained_pct:.1%}')"),
         # ---- mitigation ----
         md(anchor("mitigation", "Fairness mitigation") + "\n\n"
            "`equibirth.fairness.mitigation` holds the bias-mitigation experiments (SPEC FR9.2). The "
@@ -563,7 +635,11 @@ def build() -> list:
            "8. **`models/evaluate.py`** scores those probabilities with the calibration-first metrics "
            "and the tiered stratified report.\n"
            "9. **`eval/robustness.py`** tests temporal stability via pre-COVID/post-COVID splits.\n"
-           "10. **`fairness/mitigation.py`** runs ExponentiatedGradient and ThresholdOptimizer to "
+           "10. **`explain/shap_analysis.py`** turns the fitted tree model into global and "
+           "race-stratified SHAP importance rankings.\n"
+           "11. **`fairness/decomposition.py`** g-computes how much of the Black-White gap is associated "
+           "with measured covariates versus left unexplained.\n"
+           "12. **`fairness/mitigation.py`** runs ExponentiatedGradient and ThresholdOptimizer to "
            "price the fairness/accuracy tradeoff.\n\n"
            "Every one of these modules is guarded by a test file, which is what makes the weekly "
            "notebooks safe to build on:\n\n"
@@ -580,6 +656,8 @@ def build() -> list:
            "| `models/deep.py` | `tests/test_models_deep.py` |\n"
            "| `models/ensemble.py` | `tests/test_models_ensemble.py` |\n"
            "| `eval/robustness.py` | `tests/test_eval_robustness.py` |\n"
+           "| `explain/shap_analysis.py` | `tests/test_explain_shap.py` |\n"
+           "| `fairness/decomposition.py` | `tests/test_fairness_mitigation.py` |\n"
            "| `fairness/mitigation.py` | `tests/test_fairness_mitigation.py` |\n\n"
            "That is the whole point of importing rather than re-implementing: the code you have just "
            "read is the code the tests cover, and the code the weekly notebooks run. Nothing in this "

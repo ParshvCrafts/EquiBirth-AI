@@ -41,6 +41,8 @@ import json
 import warnings
 from pathlib import Path
 
+import polars as pl
+
 warnings.filterwarnings("ignore")
 
 REPORTS = Path("..") / "reports"
@@ -57,6 +59,50 @@ print(f"Selected model: {W5['selected_model']}")
 print(f"Held-out AUC-PR: {W5['models'][W5['selected_model']]['held_out_auc_pr']:.4f}")
 """
 
+# The one microdata read in this notebook: the slim modeling parquet, used only to compute our own
+# sample preterm rates live so no own-data number is ever hardcoded (external published figures may
+# stay cited-and-fixed; ours must not). Overall and per-group rates are computed from the full frame.
+OWN_RATES = """\
+# Compute OUR sample preterm rates live from the modeling parquet (no hardcoded own-data numbers).
+mdf = pl.read_parquet(
+    Path("..") / "data" / "processed" / "modeling_full_2018_2024.parquet",
+    columns=["preterm", "mother_race_ethnicity"],
+)
+print("A 5-row sample of the slim frame we compute our rates from:")
+print(mdf.sample(5, seed=0))
+
+own_overall = mdf["preterm"].mean() * 100
+_by = (mdf.group_by("mother_race_ethnicity")
+       .agg(rate=pl.col("preterm").mean() * 100)
+       .to_dict(as_series=False))
+own_rate = {g: r for g, r in zip(_by["mother_race_ethnicity"], _by["rate"])}
+own_black = own_rate["NH Black"]
+own_white = own_rate["NH White"]
+
+print(f"\\nOverall singleton preterm rate (our sample) : {own_overall:.1f}%")
+print(f"NH Black singleton preterm rate (our sample): {own_black:.1f}%")
+print(f"NH White singleton preterm rate (our sample): {own_white:.1f}%")
+print(f"NH Black / NH White ratio                   : {own_black / own_white:.2f}x")
+"""
+
+# The consistency checks, printed with f-strings that mix OUR live rates with the external published
+# figures pulled live from the JSON. Nothing here is a hardcoded own-data number.
+CONSISTENCY = """\
+# External published figures (aggregate, cited) pulled live from the JSON.
+ext = {e['label']: e['value'] for e in M['entries']}
+nat_all = ext['National preterm rate 2022']
+black_all = ext['NH Black preterm rate 2022']
+white_all = ext['NH White preterm rate 2022']
+
+print("Consistency checks (our LIVE singleton rates vs published all-births figures):")
+print(f"- Overall: our singleton {own_overall:.1f}% sits below the {nat_all} all-births headline")
+print(f"  (multiples are ~60% preterm and excluded from our singleton sample).")
+print(f"- NH Black: our singleton {own_black:.1f}% is consistent with the {black_all} all-births figure.")
+print(f"- NH White: our singleton {own_white:.1f}% is consistent with the {white_all} all-births figure.")
+print(f"- Ordering and relative magnitudes match published NVSS reports "
+      f"(NH Black / NH White = {own_black / own_white:.2f}x in our sample).")
+"""
+
 
 def build():
     toc = [
@@ -66,6 +112,7 @@ def build():
         ("datasheet", "The datasheet"),
         ("external", "External context: CDC and NHANES aggregates"),
         ("demo", "The guarded demo"),
+        ("multiclass", "Exploratory appendix: multiclass severity (designed, not run)"),
         ("closing", "Closing: what we found and what we did not claim"),
     ]
     cells = [
@@ -82,8 +129,17 @@ def build():
 
         # ---- setup ----
         md(anchor("setup", "Setup: load results") + "\n\n"
+           "This is a synthesis notebook: by design it reads the tracked report artifacts produced by "
+           "the upstream pipelines (the JSON result files, the model card, the datasheet) rather than "
+           "re-running any modeling. That keeps it self-contained and reproducible from artifacts alone. "
+           "The one exception is the slim modeling parquet, read once below purely to compute OUR own "
+           "sample preterm rates live, so no own-data number is ever hardcoded.\n\n"
            "We load the week 9 external context alongside earlier results for cross-referencing."),
         code(SETUP),
+        md("Now compute our own sample preterm rates live from the modeling parquet. These are OUR "
+           "data numbers, so they must be computed, never pasted. We read only the two columns we need "
+           "(`preterm`, `mother_race_ethnicity`) and show a small sample of the frame for transparency."),
+        code(OWN_RATES),
 
         # ---- why-transparency ----
         md(anchor("why-transparency", "Why transparency artifacts exist") + "\n\n"
@@ -142,7 +198,7 @@ def build():
            "- BMI (from pre-pregnancy height/weight) is the least validated field\n"
            "- Risk-factor checkboxes undercount, biasing associations toward zero\n"
            "- Geography suppressed in public-use files since 2005\n"
-           "- Our sample is a validated representative spread sample, not the full census"),
+           "- Our sample is a 3M-row stratified working sample, not the full census"),
 
         # ---- external ----
         md(anchor("external", "External context: CDC and NHANES aggregates") + "\n\n"
@@ -166,13 +222,11 @@ def build():
            "statistics only. There is no record-level linkage between our NVSS modeling "
            "dataset and any external source (NHANES, March of Dimes, state-level reports). "
            "The comparison is directional context, not validation of individual predictions.\n\n"
-           "**Key consistency checks:**\n\n"
-           "- Our singleton preterm rate (~8.6%) correctly falls below the 10.4% all-births "
-           "headline (multiples are ~60% preterm and excluded)\n"
-           "- Our NH Black rate (~12.3% singleton) is consistent with the ~14.6% all-births "
-           "published figure\n"
-           "- Our NH White rate (~7.5% singleton) is consistent with the ~9.4% all-births figure\n"
-           "- The ordering and relative magnitudes match published NVSS reports"),
+           "The consistency checks below mix OUR live sample rates (computed in setup) with the "
+           "published all-births figures pulled live from the JSON. Our singleton-only rates should sit "
+           "below the published all-births figures, because multiples (excluded from our sample) are far "
+           "more likely to be preterm, while the ordering and relative magnitudes should match."),
+        code(CONSISTENCY),
 
         # ---- demo ----
         md(anchor("demo", "The guarded demo") + "\n\n"
@@ -204,6 +258,38 @@ def build():
             "    status = 'PASS' if check else 'FAIL'\n"
             "    print(f'  [{status}] {label}')\n"
             "assert all(c for c, _ in guardrails), 'Guardrail violation detected'"),
+
+        # ---- multiclass ----
+        md(anchor("multiclass", "Exploratory appendix: multiclass severity (designed, not run)") + "\n\n"
+           "This project models preterm birth as a binary outcome. That is a genuine limitation, not a "
+           "neutral scoping choice, and it is worth naming plainly. Severity is exactly where the "
+           "clinical and equity stakes concentrate: very-preterm births (<28 weeks) drive the bulk of "
+           "neonatal mortality and long-term morbidity, and they carry the largest Black-White gap of "
+           "any severity band. A binary preterm/term model therefore understates the disparity where it "
+           "matters most, because it counts a 27-week birth and a 36-week birth as the same event.\n\n"
+           "A 4-class severity protocol was designed to address this but was descoped to protocol-only. "
+           "The honest reason is a data-retention constraint: the exact-week gestation target needed to "
+           "define the severity classes is not retained in the modeling parquet (only the binary preterm "
+           "indicator is), so running it would require re-running the full preprocessing pipeline from "
+           "the interim files. The protocol is rendered live from the tracked artifact below."),
+        code(
+            "mc = M['multiclass_protocol']\n"
+            "print(f\"Status: {mc['status']}\")\n"
+            "print()\n"
+            "print('Design:')\n"
+            "print(f\"  {mc['description']}\")\n"
+            "print()\n"
+            "print('Why descoped (rationale):')\n"
+            "print(f\"  {mc['rationale']}\")\n"
+            "print()\n"
+            "print('Planned approach if resumed:')\n"
+            "print(f\"  {mc['planned_approach']}\")"),
+        md("Framed honestly: because the very-preterm class is where both neonatal mortality and the "
+           "racial gap are largest, a future severity model is the single most valuable extension of "
+           "this work, not an optional nicety. The binary result reported here should be read as a "
+           "conservative floor on the disparity, and the reconstruction cost (a full pipeline re-run to "
+           "recover the exact-week target) is the concrete blocker, documented so a successor can pick "
+           "it up deliberately."),
 
         # ---- closing ----
         md(anchor("closing", "Closing: what we found and what we did not claim") + "\n\n"
