@@ -80,3 +80,19 @@ def test_no_individual_risk_calculator_or_race_threshold():
     src = APP.read_text(encoding="utf-8").lower()
     assert "number_input" not in src, "no individual numeric risk input allowed"
     assert "risk calculator" not in src or "no individual risk calculator" in src
+
+
+def test_bundle_contains_no_race_threshold_controls():
+    import json
+    from pathlib import Path
+    p = Path("reports/weeks5to9_dashboard_data.json")
+    if not p.exists():
+        import pytest; pytest.skip("bundle not built yet")
+    text = p.read_text().lower()
+    assert "group_threshold" not in text and "race_threshold" not in text
+
+
+def test_dashboard_source_has_disclaimer():
+    from pathlib import Path
+    src = Path("src/equibirth/app/dashboard.py").read_text()
+    assert "not a clinical tool" in src.lower()

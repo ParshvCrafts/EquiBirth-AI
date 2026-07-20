@@ -26,7 +26,21 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[3]
 BUNDLE = ROOT / "reports" / "dashboard_data.json"
+BUNDLE_W5_9 = ROOT / "reports" / "weeks5to9_dashboard_data.json"
 PARQUET = ROOT / "data" / "processed" / "modeling_2019_2024.parquet"
+
+# ------------------------------------------------------------------------------- guardrails
+# WHATIF_FEATURES explicitly excludes any race columns. Race is never a modifiable what-if input.
+WHATIF_FEATURES = [
+    "mager", "meduc", "bmi", "cig_0", "priorlive", "priordead",
+    "medical_risk_count", "rf_ppterm", "rf_phype", "rf_pdiab", "rf_cesar",
+    "wic", "first_trimester_care", "married",
+]
+
+DISCLAIMER_TEXT = (
+    "This is an educational and research demonstration, not a clinical tool. "
+    "Nothing here should be used to screen, ration, prioritize, or deny care to any person."
+)
 
 # ----------------------------------------------------------------------------- color and type system
 INK = "#16203A"        # near-black navy: ALL text uses this or white, never grey
@@ -48,6 +62,13 @@ EDU = {1: "<8th grade", 2: "9-12, no diploma", 3: "HS grad/GED", 4: "Some colleg
 @st.cache_data
 def load_bundle() -> dict:
     return json.loads(BUNDLE.read_text())
+
+
+@st.cache_data
+def load_weeks5to9() -> dict | None:
+    if BUNDLE_W5_9.exists():
+        return json.loads(BUNDLE_W5_9.read_text())
+    return None
 
 
 def _restore_eda(e: dict) -> dict:
@@ -405,6 +426,60 @@ def fig_bivariate(eda) -> go.Figure:
     return fig, mr, sm
 
 
+# ------------------------------------------------------------------ weeks 5-9 chart helpers
+def fig_model_benchmark(model_comparison: list) -> go.Figure:
+    """AUC-PR comparison bar chart for the 5 models from week 5."""
+    rows = sorted(model_comparison, key=lambda r: r["held_out_auc_pr"])
+    labels = [r["model"] for r in rows]
+    vals = [r["held_out_auc_pr"] for r in rows]
+    fig = go.Figure(go.Bar(
+        x=vals, y=labels, orientation="h",
+        marker_color=[C["blue"] if r["model"] == "xgboost" else C["sky"] for r in rows],
+        text=[f"{v:.4f}" for v in vals], textposition="outside",
+        textfont=dict(color=INK, size=13),
+        hovertemplate="%{y}: AUC-PR %{x:.4f}<extra></extra>"))
+    theme(fig, "Model benchmark: held-out AUC-PR", "AUC-PR", "", 380)
+    fig.update_xaxes(range=[0, max(vals) * 1.18])
+    return fig
+
+
+def fig_shap_top(shap_top_15: list) -> go.Figure:
+    """SHAP top features bar chart."""
+    rows = list(reversed(shap_top_15))  # ascending for horizontal bars
+    labels = [r["feature"] for r in rows]
+    vals = [r["importance"] for r in rows]
+    fig = go.Figure(go.Bar(
+        x=vals, y=labels, orientation="h", marker_color=C["purple"],
+        text=[f"{v:.3f}" for v in vals], textposition="outside",
+        textfont=dict(color=INK, size=11),
+        hovertemplate="%{y}: |SHAP| %{x:.4f}<extra></extra>"))
+    theme(fig, "Global SHAP feature importance (top 15)", "Mean |SHAP value|", "", 520)
+    fig.update_xaxes(range=[0, max(vals) * 1.2])
+    return fig
+
+
+def fig_drift_line(drift: list) -> go.Figure:
+    """Per-year AUC line chart from week 8."""
+    years = [d["year"] for d in drift]
+    auc_pr = [d["auc_pr"] for d in drift]
+    auc_roc = [d["auc_roc"] for d in drift]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=years, y=auc_pr, mode="lines+markers", name="AUC-PR",
+        line=dict(color=C["blue"], width=3), marker=dict(size=8),
+        hovertemplate="Year %{x}: AUC-PR %{y:.4f}<extra></extra>"))
+    fig.add_trace(go.Scatter(
+        x=years, y=auc_roc, mode="lines+markers", name="AUC-ROC",
+        line=dict(color=C["green"], width=3), marker=dict(size=7),
+        hovertemplate="Year %{x}: AUC-ROC %{y:.4f}<extra></extra>"))
+    fig.add_vrect(x0=2019.5, x1=2021.5, fillcolor=C["yellow"], opacity=0.12, line_width=0)
+    fig.add_annotation(x=2020.5, y=min(auc_pr) - 0.003, text="COVID era", showarrow=False,
+                       font=dict(color=INK, size=11))
+    theme(fig, "Temporal stability: per-year model performance (2018-2024)",
+          "Birth year", "AUC")
+    return fig
+
+
 # ----------------------------------------------------------------------------------------------- app
 def main() -> None:
     st.set_page_config(page_title="EquiBirth AI", page_icon="EB", layout="wide")
@@ -690,6 +765,37 @@ def main() -> None:
             "Calibration is aggregate-only, not individual. Public-use files carry no geography "
             "(post-2005). The data are representative spread samples validated against NVSS, not the full "
             "census. Everything is associational; no causal claim is made. This is not a clinical tool.")
+
+    # ===================================================================== 12. weeks 5-9 deep dive
+    w59 = load_weeks5to9()
+    if w59:
+        section("deep", "Deep dive", "Weeks 5-9: advanced modeling, fairness, and robustness",
+                "The extended pipeline explored deep learning benchmarks, fairness mitigation, "
+                "SHAP explainability, disparity decomposition, and temporal robustness testing.")
+        callout("warn", "Not a clinical tool", DISCLAIMER_TEXT)
+        st.markdown("---")
+
+        # Model benchmark
+        st.markdown("**Model benchmark (Week 5):** five models compared on held-out AUC-PR. "
+                    "The tuned XGBoost was selected as the production model.")
+        chart(fig_model_benchmark(w59["model_comparison"]))
+
+        # SHAP features
+        st.markdown("**Feature importance (Week 7):** SHAP values confirm clinical features dominate. "
+                    "Prior preterm birth, medical-risk count, and maternal age are the top three globally.")
+        chart(fig_shap_top(w59["shap_top_15"]))
+
+        # Drift
+        st.markdown("**Temporal stability (Week 8):** per-year AUC shows no meaningful degradation "
+                    "across seven years, including through the COVID discontinuity.")
+        chart(fig_drift_line(w59["drift"]))
+
+        # Summary card
+        st.markdown(f'<div class="mcard"><div class="mlab">{w59["model_card_oneliner"]}</div></div>',
+                    unsafe_allow_html=True)
+        source("All results from the EquiBirth Weeks 5-9 analysis pipeline. "
+               "Guardrails enforced: no race-specific thresholds, no individual risk calculator, "
+               "race never a modifiable input.")
 
     st.markdown("<hr>", unsafe_allow_html=True)
     st.markdown(
