@@ -99,6 +99,8 @@ def build():
            "All results were produced by the week 8 robustness pipeline and saved to "
            "`reports/week8_robustness.json`. We read them here and render the findings."),
         code(SETUP),
+        md("A few rows from the leakage-safe feature matrix, for orientation:"),
+        code("mdf.sample(5, seed=RNG).to_pandas()"),
         code(
             "print(f\"OOT train cap: {M['caps']['oot_train_cap']:,}\")\n"
             "print(f\"Held-out cap: {M['caps']['held_out_cap']:,}\")\n"
@@ -141,7 +143,15 @@ def build():
         md("The AUC-PR drop from in-distribution to COVID-era is negligible. The model trained "
            "only on pre-COVID data scores within 0.003 AUC-PR of models trained with COVID data "
            "included. This is consistent with our Week 1 finding that COVID did not fundamentally "
-           "alter the risk-factor structure for preterm birth in this administrative dataset."),
+           "alter the risk-factor structure for preterm birth in this administrative dataset.\n\n"
+           "**Scope of this claim: temporal, not external.** What survives here is stability across "
+           "calendar time WITHIN one data-generating system, not transportability to a different "
+           "one. Every era in this test is drawn from the NCHS natality file, so the birth "
+           "certificate instrument, the field definitions, and the coding conventions are held "
+           "fixed while only the calendar years change. That is a real and useful robustness "
+           "result, but it is silent on external validity. The precise scope note recorded with the "
+           "results:"),
+        code("print(M['out_of_time_note'])"),
         code(
             "# Per-year AUC and prevalence drift chart\n"
             "drift = M['drift']\n"
@@ -194,12 +204,34 @@ def build():
         code(
             "strat = M['stratified_models']\n"
             "groups = sorted(strat.keys())\n"
-            "print(f\"{'Group':<18}{'Train N':>10}{'HO N':>8}{'AUC-PR':>9}{'AUC-ROC':>9}{'ECE':>9}\")\n"
-            "print('-' * 63)\n"
+            "print(f\"{'Group':<18}{'Train N':>10}{'HO N':>8}{'Prev':>8}{'AUC-PR':>9}{'AUC-ROC':>9}{'ECE':>9}\")\n"
+            "print('-' * 71)\n"
             "for g in groups:\n"
             "    s = strat[g]\n"
-            "    print(f\"{g:<18}{s['train_n']:>10,}{s['held_out_n']:>8,}\"\n"
+            "    print(f\"{g:<18}{s['train_n']:>10,}{s['held_out_n']:>8,}{s['prevalence']:>8.4f}\"\n"
             "          f\"{s['auc_pr']:>9.4f}{s['auc_roc']:>9.4f}{s['ece']:>9.4f}\")"),
+        md("**HIGH-PRIORITY WARNING: do not rank groups by AUC-PR.** AUC-PR is prevalence-dependent "
+           "and is NOT comparable across groups that have different preterm prevalence. A group with "
+           "a higher base rate can post a higher AUC-PR as a partly MECHANICAL consequence of its "
+           "prevalence, not because the model discriminates better for it. The per-group prevalence "
+           "is printed in the table above precisely so this trap is visible. For cross-group "
+           "discrimination comparison, use AUC-ROC, which is prevalence-robust. The comparability "
+           "note recorded with the results:"),
+        code("print(M['stratified_comparability_note'])"),
+        code(
+            "# Demonstrate the reversal: AUC-PR ranking vs prevalence-robust AUC-ROC ranking\n"
+            "strat = M['stratified_models']\n"
+            "b, w = strat['NH Black'], strat['NH White']\n"
+            "print(f\"NH Black : prevalence {b['prevalence']:.4f}  \"\n"
+            "      f\"AUC-PR {b['auc_pr']:.4f}  AUC-ROC {b['auc_roc']:.4f}\")\n"
+            "print(f\"NH White : prevalence {w['prevalence']:.4f}  \"\n"
+            "      f\"AUC-PR {w['auc_pr']:.4f}  AUC-ROC {w['auc_roc']:.4f}\")\n"
+            "print()\n"
+            "pr_lead = 'NH Black' if b['auc_pr'] > w['auc_pr'] else 'NH White'\n"
+            "roc_lead = 'NH Black' if b['auc_roc'] > w['auc_roc'] else 'NH White'\n"
+            "print(f\"On AUC-PR, {pr_lead} looks stronger; on prevalence-robust AUC-ROC, \"\n"
+            "      f\"{roc_lead} is ahead. The ranking REVERSES, and the AUC-PR gap is largely \"\n"
+            "      f\"the {b['prevalence'] - w['prevalence']:+.4f} prevalence difference talking.\")"),
         code(
             "# Top-3 predictors per group\n"
             "print(f\"{'Group':<18}{'Top-3 Predictors'}\")\n"
@@ -208,11 +240,12 @@ def build():
             "    s = M['stratified_models'][g]\n"
             "    top3 = [f\"{feat} ({wt:.3f})\" for feat, wt in s['top_features'][:3]]\n"
             "    print(f\"{g:<18}{', '.join(top3)}\")"),
-        md("**Key observations:**\n\n"
-           "- NH Black has the highest AUC-PR (0.213), consistent with higher baseline prevalence "
-           "providing more signal for the classifier to separate on.\n"
-           "- NH Asian has the lowest AUC-PR (0.127), reflecting both lower prevalence and "
-           "potentially less informative features in this population.\n"
+        md("**Key observations (read through the AUC-PR warning above):**\n\n"
+           "- NH Black shows the highest AUC-PR, but this is largely mechanical: it has the highest "
+           "preterm prevalence (~12.4% vs ~7.6% for NH White), and AUC-PR rises with prevalence. On "
+           "the prevalence-robust AUC-ROC the ranking REVERSES, with NH Black (~0.636) below NH "
+           "White (~0.654). The model does NOT discriminate better for NH Black births; it faces an "
+           "easier-looking precision-recall curve there because more of the population is positive.\n"
            "- `rf_ppterm` (prior preterm birth) dominates every group's top features, confirming "
            "it is the single strongest predictor regardless of race.\n"
            "- Group-specific race-education interaction terms appear in each group's top-10, "
@@ -272,10 +305,18 @@ def build():
             "ax.axhline(caps_y[-1], ls=':', color=PALETTE['grey'], alpha=0.5)\n"
             "plt.tight_layout(); plt.show()"),
         md("Quintupling the training data from 100K to 500K yields only +0.007 AUC-PR. The "
-           "learning curve has flattened: we are past the data ceiling for this feature set. "
-           "This confirms the Week 5 conclusion that the performance bound is set by the "
-           "informational content of administrative birth-certificate fields, not by sample size "
-           "or model complexity.\n\n"
+           "learning curve has flattened: we are past the data ceiling for this feature set.\n\n"
+           "**This plateau is XGBoost-specific.** The diminishing-returns knee shown here is a "
+           "property of the BOOSTERS, and it licenses the 500K cap only for them. It does NOT "
+           "generalize to the deep nets from Week 5, whose whole archetype is to keep improving as "
+           "data grows; a flat booster curve says nothing about where a deep net's curve would "
+           "bend. The scope note recorded with the results:"),
+        code("print(M['sensitivity_cap_note'])"),
+        md("So the honest reading is narrower than 'the model has hit its ceiling.' It is: for the "
+           "gradient-boosted model on this administrative-record feature set, the marginal value of "
+           "additional births past ~500K is small, consistent with the Week 5 view that the bound is "
+           "set largely by the informational content of birth-certificate fields rather than by "
+           "sample size. A different model class could still trace a different curve.\n\n"
            "**What stability buys us:** these two analyses together confirm that (1) threshold "
            "choice is not fragile (the model degrades smoothly, not catastrophically, as we move "
            "the operating point), and (2) we are not leaving performance on the table by "
