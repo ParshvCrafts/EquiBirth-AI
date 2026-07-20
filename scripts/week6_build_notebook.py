@@ -93,7 +93,12 @@ def build():
            "under-flagged relative to NH White mothers, a gap measured by unequal true-positive rates "
            "(equal opportunity). This week we ask: can algorithmic mitigation close that gap, and at "
            "what cost? The answer reveals a deep tension between disparate treatment (using "
-           "race-aware thresholds) and disparate impact (leaving unequal outcomes untouched)."),
+           "race-aware thresholds) and disparate impact (leaving unequal outcomes untouched).\n\n"
+           "As throughout this project, nothing here is a clinical tool: these are associational "
+           "patterns in administrative data, not statements about any individual. This week shows "
+           "group-specific thresholds as an analytical exercise, so the caveat matters more here than "
+           "anywhere else. Race is treated as a marker of exposure to structural racism, never as a "
+           "biological cause."),
         md(contents(toc)),
 
         # ---- setup ----
@@ -192,22 +197,75 @@ def build():
             "print('Note: ExpGrad uses a logistic base learner (hard 0/1); no AUC-PR available.')\n"
             "print('Note: ThreshOpt uses group-specific thresholds (disparate treatment).')"),
         code(
-            "# AUC-PR and AUC-ROC for the two methods that produce probabilities\n"
-            "print(f\"{'Method':<18}{'AUC-PR':>10}{'AUC-ROC':>10}{'ECE':>12}\")\n"
-            "print('-' * 50)\n"
+            "# AUC-PR and AUC-ROC for the two methods that produce probabilities.\n"
+            "# Report BOTH equal-width ECE and the stricter equal-mass (quantile) ECE.\n"
+            "print(f\"{'Method':<18}{'AUC-PR':>10}{'AUC-ROC':>10}{'ECE (width)':>14}{'ECE (quantile)':>16}\")\n"
+            "print('-' * 68)\n"
             "for meth, lbl in [('baseline', 'Baseline'), ('reweight', 'Reweight')]:\n"
             "    d = mit[meth]\n"
-            "    print(f\"{lbl:<18}{d['auc_pr']:>10.5f}{d['auc_roc']:>10.4f}{d['ece']:>12.7f}\")"),
+            "    print(f\"{lbl:<18}{d['auc_pr']:>10.5f}{d['auc_roc']:>10.4f}\"\n"
+            "          f\"{d['ece']:>14.7f}{d['ece_quantile']:>16.7f}\")"),
+        md("**A note on the ECE numbers.** The equal-width ECE looks almost too good. That is partly "
+           "a binning artifact: at an 8.6% base rate the predictions cluster in the low-probability "
+           "bins, so most equal-width bins are nearly empty and contribute little error. The stricter "
+           "equal-mass (quantile) ECE, which puts an equal number of predictions in each bin, is the "
+           "more honest read and is reported alongside it above. Both are small, but the quantile "
+           "version is the one to trust."),
         md("**Key observations:**\n\n"
-           "- **Reweighting** reduces AUC-PR (the model becomes less discriminative) but does not "
-           "reliably close the EO gap. In fact, the worst-group gap *increases* because the "
-           "reweighted model shifts its error distribution in unexpected directions.\n"
-           "- **ExponentiatedGradient** achieves the tightest EO gaps (worst-group ~0.07, mean "
-           "~0.018) but at the cost of near-zero sensitivity. The constrained learner collapses "
-           "toward predicting negative for everyone, satisfying TPR parity trivially.\n"
-           "- **ThresholdOptimizer** offers a middle ground: moderate EO reduction (worst-group "
-           "~0.17, mean ~0.06) while retaining meaningful sensitivity (~0.50). But it does so by "
-           "applying different thresholds to different racial groups."),
+           "- **Reweighting** trades a little discrimination (AUC-PR drops, shown above) for a large "
+           "improvement on the group it has mass to learn from and a destabilization of a tiny one. "
+           "It substantially shrinks the NH Black equal-opportunity gap, which is the largest group "
+           "and the one that dominated the baseline disparity, but it worsens NH NHOPI, a very small "
+           "and noisy group where the reweighting mass is thin. The next cell shows this directly.\n"
+           "- **ExponentiatedGradient** reaches the tightest EO gaps of any method, but its "
+           "near-zero mitigated sensitivity is a setup artifact, not a fairness cost. The cell below "
+           "unpacks why.\n"
+           "- **ThresholdOptimizer** offers a middle ground: moderate EO reduction while retaining "
+           "meaningful sensitivity (values in the summary table above). But it does so by applying "
+           "different thresholds to different racial groups, which is disparate treatment."),
+        code(
+            "# Reweighting: helps the large group, destabilizes the tiny one.\n"
+            "bl = mit['baseline']['per_group_eo_gap']\n"
+            "rw = mit['reweight']['per_group_eo_gap']\n"
+            "for g in ['NH Black', 'NH NHOPI']:\n"
+            "    print(f\"{g:<10} EO gap  baseline {bl[g]:+.4f}  ->  reweight {rw[g]:+.4f}  \"\n"
+            "          f\"(|gap| {'shrinks' if abs(rw[g]) < abs(bl[g]) else 'grows'})\")\n"
+            "print()\n"
+            "print(f\"Mean |EO gap|  baseline {mit['baseline']['mean_abs_eo_gap']:.4f}  ->  \"\n"
+            "      f\"reweight {mit['reweight']['mean_abs_eo_gap']:.4f}\")\n"
+            "print(f\"Worst |EO gap| baseline {mit['baseline']['worst_group_eo_gap']:.4f}  ->  \"\n"
+            "      f\"reweight {mit['reweight']['worst_group_eo_gap']:.4f} (driven by the tiny NH NHOPI group)\")"),
+        md("So reweighting is not a failure and not a free win. It moves mass toward equalizing the "
+           "group-by-outcome cells, which helps the large NH Black group it can actually learn from, "
+           "while the smallest group (NH NHOPI) has too few births for that reweighting to be stable "
+           "and its gap swings the other way. This is the honest shape of pre-processing on a "
+           "long-tailed group distribution: it helps where there is data and destabilizes where there "
+           "is not."),
+        code(
+            "# ExpGrad's near-zero sensitivity is an operating-point artifact, not a fairness cost.\n"
+            "eg = mit['expgrad']\n"
+            "base_sens = eg['expgrad_baseline_sens']\n"
+            "xgb_sens = mit['baseline']['sensitivity']\n"
+            "xgb_thr = mit['baseline']['threshold']\n"
+            "print(f\"ExpGrad UNCONSTRAINED logistic baseline sensitivity (at 0.5 cutoff): {base_sens:.4f}\")\n"
+            "print(f\"ExpGrad CONSTRAINED sensitivity (at 0.5 cutoff):                     {eg['sensitivity']:.4f}\")\n"
+            "print(f\"XGBoost baseline sensitivity (at tuned {xgb_thr:.3f} threshold):          {xgb_sens:.4f}\")\n"
+            "print()\n"
+            "print(f\"ExpGrad worst-group EO gap: {eg['worst_group_eo_gap']:.4f}  \"\n"
+            "      f\"mean |EO gap|: {eg['mean_abs_eo_gap']:.4f}\")"),
+        md("**Reading the ExpGrad result correctly.** It is tempting to say the fairness constraint "
+           "crushed sensitivity to near zero. That reading is wrong. The *unconstrained* logistic "
+           "baseline already sits at roughly the same near-zero sensitivity (printed above), because "
+           "the classifier is evaluated at the default 0.5 decision cutoff and at an 8.6% prevalence "
+           "almost no logistic score ever exceeds 0.5. The XGBoost baseline looks far more sensitive "
+           "only because it is scored at a tuned threshold near 0.078, not 0.5. So the two are being "
+           "compared at incomparable operating points, and the near-zero number is an artifact of the "
+           "0.5 cutoff on a weak convex learner, not a price paid for the TPR-parity constraint.\n\n"
+           "What ExponentiatedGradient genuinely achieved is real and worth stating: near-complete "
+           "TPR equalization (the tightest worst-group gap of any method here) using only a logistic "
+           "base learner. The lesson is that the in-processing machinery works; the logistic base "
+           "learner and the default cutoff, not the fairness constraint, are what make the raw "
+           "sensitivity look bad."),
 
         # ---- grouped bar chart ----
         code(
@@ -273,10 +331,11 @@ def build():
             "        style='italic', color=PALETTE['grey'])\n"
             "\n"
             "plt.tight_layout(); plt.show()"),
-        md("The Pareto scatter shows that reweighting moves left on the fairness axis only "
-           "marginally (and in the wrong direction for worst-group), while paying a real AUC-PR "
-           "cost. There is no free lunch: the two probability-producing methods trade predictive "
-           "performance for uncertain fairness gains on this data."),
+        md("The Pareto scatter shows reweighting moving left on the mean-gap axis (it does reduce the "
+           "average |EO gap|, driven by the large NH Black group) while paying a real AUC-PR cost. "
+           "The mean-gap view flatters reweighting: it hides that the *worst*-group gap grew, because "
+           "the tiny NH NHOPI group swung the other way. There is no free lunch here, and the "
+           "aggregate fairness number can move the opposite way from the worst-off group."),
 
         # ---- treatment-vs-impact ----
         md(anchor("treatment-vs-impact", "Disparate treatment vs. disparate impact") + "\n\n"
