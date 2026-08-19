@@ -2,11 +2,9 @@
 CLAUDE.md
 RTK.md
 .claude/
-docs/
-# Internal planning / strategy docs (kept local, not on the public repo).
-plan.md
-vision.md
-initial_plan.md
+# NOTE: the planning and strategy docs (plan.md, vision.md, initial_plan.md, docs/) were
+# previously ignored here. They are now tracked deliberately, so the project survives a machine
+# change with nothing lost. See DECISION_LOG E4. Secrets hygiene below is unchanged.
 .tmp/
 *.private.*
 .env
