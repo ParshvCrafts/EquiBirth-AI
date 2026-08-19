@@ -223,3 +223,28 @@ Format: `[YYYY-MM-DD] <id> <STATUS>: <decision>. Evidence: <what>.`
 - [2026-06-17] E1 DONE: Project uses an isolated `.venv` (Python 3.11.9) for reproducibility, not the global interpreter. Phase 0 installs only pytest + pyyaml; heavier deps deferred per phase.
 - [2026-06-17] E2 DONE: Single `config.yaml` is the only source of runtime settings, read via `equibirth.utils.config.load_config`. No hardcoded paths/seeds/params elsewhere.
 - [2026-06-17] E3 DONE: `.gitignore` excludes sensitive/private files (CLAUDE.md, RTK.md, .claude/, docs/), all data dirs, and model artifacts (operator requirement: no sensitive pushes, no Claude attribution).
+
+## Machine handoff (2026-08-19)
+
+- [2026-08-19] E4 DECISION (partly reverses E3): the planning and strategy documents (`plan.md`,
+  `vision.md`, `initial_plan.md`, and `docs/superpowers/` plans and specs, about 4,385 lines) are now
+  TRACKED in this public repository. E3 had excluded them as an operator requirement. Reason for the
+  change: the development laptop was being returned, and these documents were the only project
+  artifacts that existed nowhere but that machine. Losing them would have lost the reasoning behind
+  every deferral and descope. The alternatives considered were a separate private repository and a
+  manual file transfer; publishing in place was chosen for durability and single-source-of-truth.
+  Before committing, the files were scanned for credentials, API keys, tokens, private keys, email
+  addresses, and other personal identifiers: none were found. Two minor exposures were accepted
+  knowingly: absolute `/Users/parshvmp` paths in one plan file, and references to a machine-local
+  `rtk proxy` helper that is not a project dependency. The exclusions for `CLAUDE.md`, `RTK.md`, and
+  `.claude/` remain in force, as does every data and secrets rule. Note that the commit history of
+  this public repo already carries the author email `parshvmp@amazon.com` from all prior commits.
+- [2026-08-19] E5 DONE: added `HANDOFF.md` (current state, regeneration order, new-machine setup, and
+  the environment defects found: Python 3.9.6 venv against a `>=3.11` declaration, a Windows-only
+  `Makefile` interpreter path, and a CI workflow that triggers on a nonexistent `main` branch) and
+  `ROADMAP.md` (every open, descoped, partly-done, and rejected item with its reasoning). The
+  `deploy` branch was deliberately left untouched: it is the default branch and drives the live
+  Streamlit deployment with the slim `requirements-app.txt`, while weeks 1-9 live on
+  `weeks-5plus-modeling-fairness-delivery`. Resolving that split is an open decision recorded in
+  `ROADMAP.md` section 5.1. Verified at handoff: 137 passed, 4 skipped, and every local commit
+  already present on `origin`.
